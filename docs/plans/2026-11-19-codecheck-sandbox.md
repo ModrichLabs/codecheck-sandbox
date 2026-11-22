@@ -1561,12 +1561,23 @@ Breakdown (2026-11-21; nothing installed Firecracker and the jailer yet, and
       and review flow, and trust boundaries; check each claim against the code.
 - [ ] `README.md`: final quick start and limits (Linux with KVM, x86_64, one VM
       at a time). Fill in `CHANGELOG.md` `[Unreleased]`.
-- [ ] `.github/workflows/pins.yml`: a weekly scheduled check (plus manual
+- [x] `.github/workflows/pins.yml`: a weekly scheduled check (plus manual
       `workflow_dispatch`) that every pinned download URL in `internal/pins`
       still answers, and that the guest kernel still matches its SHA-256. On a
       failure it opens or updates one issue, so a vanished upstream kernel shows
       up before a user's setup does. Third-party actions pinned by commit hash;
       the job gets `issues: write` and nothing more.
+  - _Done:_ The check lives in `internal/pins/live_test.go` behind a `pincheck`
+    build tag, so the normal suite stays offline. It asks each pinned URL for
+    its first byte (some hosts refuse HEAD), checks the CodeCheck commit through
+    GitHub's API, and downloads the kernel to compare its SHA-256. Run here, it
+    passed against the live hosts. The workflow runs it on Mondays at 03:17 UTC
+    and on demand, with `actions/checkout` v7.0.1 and `actions/setup-go` v7.0.0
+    pinned by hash. On a failure it comments on the open "Pinned download check
+    failed" issue, or opens one, quoting the failing lines and pointing at
+    `setup --kernel`. **Permissions:** the workflow starts from none, and the
+    job gets `issues: write` plus `contents: read`, which checkout needs.
+    actionlint (with ShellCheck) passes.
 - [ ] Update the maintainer's private deployment plan document: a note at the
       top that the CLI now automates it, plus the proxy and key-injection
       change. (The maintainer has the link.)
