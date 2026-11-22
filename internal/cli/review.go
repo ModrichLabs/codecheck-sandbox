@@ -14,9 +14,12 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/spf13/cobra"
 
+	"github.com/ModrichLabs/codecheck-sandbox/internal/buildinfo"
 	"github.com/ModrichLabs/codecheck-sandbox/internal/config"
 	"github.com/ModrichLabs/codecheck-sandbox/internal/guestinit"
+	"github.com/ModrichLabs/codecheck-sandbox/internal/pins"
 	"github.com/ModrichLabs/codecheck-sandbox/internal/review"
+	"github.com/ModrichLabs/codecheck-sandbox/internal/telemetry"
 	"github.com/ModrichLabs/codecheck-sandbox/internal/theme"
 	"github.com/ModrichLabs/codecheck-sandbox/internal/tui"
 )
@@ -71,6 +74,7 @@ func newReviewCommand(env Env, opts *Options) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			recordEvent(cmd.Context(), reviewFinished(o, res))
 			printSummary(cmd.OutOrStdout(), res)
 			if res.Summary.Outcome != review.OutcomeOK {
 				return &ErrOutcome{Outcome: res.Summary.Outcome, ReportDir: res.ReportDir}
@@ -135,6 +139,31 @@ func reviewOptions(env Env, a reviewArgs) (review.Options, error) {
 	o.Source = review.Source{Target: a.target, PR: a.pr, Base: a.base}
 	o.BudgetUSD = b
 	return o, nil
+}
+
+// reviewFinished builds the review_finished event: bands and enums only.
+func reviewFinished(o review.Options, res review.RunResult) telemetry.ReviewFinished {
+	mode := telemetry.ReviewMode("full")
+	switch {
+	case o.Source.PR > 0:
+		mode = "pr"
+	case o.Source.Base != "":
+		mode = "diff"
+	}
+	outcome := telemetry.OutcomeOK
+	if res.Summary.Outcome != review.OutcomeOK {
+		outcome = telemetry.OutcomeFailed
+	}
+	var took time.Duration
+	if s := res.Summary; !s.Started.IsZero() && s.Finished.After(s.Started) {
+		took = s.Finished.Sub(s.Started)
+	}
+	return telemetry.ReviewFinished{
+		Mode: mode, Outcome: outcome, Duration: telemetry.DurationBandOf(took),
+		Cost: telemetry.CostBandOf(res.Summary.Result.CostUSD), SubAgents: telemetry.CountBandOf(res.Summary.SubAgents),
+		ProxyDenials: telemetry.CountBandOf(res.Summary.ProxyDenials),
+		CLIVersion:   telemetry.Version(buildinfo.Version), ClaudeVersion: telemetry.Version(pins.ClaudeCode.Version),
+	}
 }
 
 // parseCWE reads 89 or CWE-89.

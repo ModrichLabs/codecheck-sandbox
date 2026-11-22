@@ -22,6 +22,7 @@ import (
 	"github.com/ModrichLabs/codecheck-sandbox/assets"
 	"github.com/ModrichLabs/codecheck-sandbox/internal/review"
 	"github.com/ModrichLabs/codecheck-sandbox/internal/system"
+	"github.com/ModrichLabs/codecheck-sandbox/internal/telemetry"
 	"github.com/ModrichLabs/codecheck-sandbox/internal/theme"
 	"github.com/ModrichLabs/codecheck-sandbox/internal/tui"
 )
@@ -74,6 +75,7 @@ func newSelftestCommand(env Env, opts *Options) *cobra.Command {
 			if p == nil {
 				p = &review.Probes{}
 			}
+			recordProbes(cmd.Context(), p)
 			fmt.Fprintf(cmd.OutOrStdout(), "Selftest: %d passed, %d failed\n", p.Passed, p.Failed)
 			switch {
 			case p.Failed > 0:
@@ -86,6 +88,14 @@ func newSelftestCommand(env Env, opts *Options) *cobra.Command {
 	}
 	cmd.Flags().IntSliceVar(&ports, "port", nil, "also try this host port (repeatable)")
 	return cmd
+}
+
+// recordProbes sends a selftest_probe_failed event for each probe that got
+// out; an id outside telemetry's list goes as "other".
+func recordProbes(ctx context.Context, p *review.Probes) {
+	for _, id := range p.FailedIDs {
+		recordEvent(ctx, telemetry.SelftestProbeFailed{Probe: telemetry.Probe(id)})
+	}
 }
 
 // selftestPorts gathers the ports a selftest probes: the user's first, then

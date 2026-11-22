@@ -270,6 +270,21 @@ func runSetup(cmd *cobra.Command, env Env, opts *Options, flags setupFlags) erro
 	}
 	recordProfile(ctx, host)
 
+	// setup_phase_reached: the phase of the last step that finished, then
+	// verify and summary as the run gets there.
+	phaseOf := map[string]step.Phase{}
+	for _, s := range steps {
+		phaseOf[s.ID()] = s.Phase()
+	}
+	var reached telemetry.Phase
+	if !opts.DryRun {
+		defer func() {
+			if reached != "" {
+				recordEvent(ctx, telemetry.SetupPhaseReached{Phase: reached})
+			}
+		}()
+	}
+
 	unlock, err := host.Lock(ctx)
 	if err != nil {
 		return err
@@ -278,6 +293,7 @@ func runSetup(cmd *cobra.Command, env Env, opts *Options, flags setupFlags) erro
 
 	runOpts := step.Options{DryRun: opts.DryRun, AssumeYes: opts.Yes,
 		OnStepFinished: func(r step.StepResult) {
+			reached = telemetry.Phase(phaseOf[r.ID])
 			if r.Err != nil {
 				logFrom(ctx).Error("step finished", "step", r.ID, "outcome", string(r.Outcome), "err", r.Err.Error())
 			} else {
@@ -297,7 +313,12 @@ func runSetup(cmd *cobra.Command, env Env, opts *Options, flags setupFlags) erro
 		return runErr
 	}
 	fmt.Fprintln(out, "Setup finished. Running the selftest…")
-	return verifySandbox(cmd, env, opts)
+	reached = telemetry.Phase(step.PhaseVerify)
+	if err := verifySandbox(cmd, env, opts); err != nil {
+		return err
+	}
+	reached = "summary"
+	return nil
 }
 
 // runEngine runs the steps on the full-screen interface, or as plain lines.
@@ -367,6 +388,7 @@ func verifySandbox(cmd *cobra.Command, env Env, opts *Options) error {
 	if p == nil {
 		p = &review.Probes{}
 	}
+	recordProbes(cmd.Context(), p)
 	fmt.Fprintf(cmd.OutOrStdout(), "Selftest: %d passed, %d failed\n", p.Passed, p.Failed)
 	if res.Summary.Outcome != review.OutcomeOK {
 		return &ErrOutcome{Outcome: res.Summary.Outcome, ReportDir: res.ReportDir}
