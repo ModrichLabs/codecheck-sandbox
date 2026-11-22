@@ -18,6 +18,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/spf13/cobra"
+	"golang.org/x/sys/unix"
 
 	"github.com/ModrichLabs/codecheck-sandbox/internal/buildinfo"
 	"github.com/ModrichLabs/codecheck-sandbox/internal/config"
@@ -58,6 +59,16 @@ type SetupHost struct {
 	// exists but won't open (a root-only folder) counts as present.
 	Exists     func(path string) bool
 	UserExists func(name string) bool
+	// Profile describes the host for telemetry's environment_profile; nil
+	// records none.
+	Profile func() telemetry.EnvironmentProfile
+}
+
+// recordProfile adds the environment profile to the command's telemetry.
+func recordProfile(ctx context.Context, host *SetupHost) {
+	if host.Profile != nil {
+		recordEvent(ctx, host.Profile())
+	}
 }
 
 // lockWait bounds how long setup waits for a running review to finish.
@@ -130,6 +141,17 @@ func newSetupHost(env Env, _ Options) (*SetupHost, error) {
 		UserExists: func(name string) bool {
 			_, err := user.Lookup(name)
 			return err == nil
+		},
+		Profile: func() telemetry.EnvironmentProfile {
+			in := platform.ProfileInputs{Family: string(family), PrivilegeTool: string(tool.Kind)}
+			if rel, err := distro.Detect(system.OSFS{}); err == nil {
+				in.VersionID = rel.VersionID
+			}
+			var u unix.Utsname
+			if unix.Uname(&u) == nil {
+				in.Kernel = unix.ByteSliceToString(u.Release[:])
+			}
+			return platform.Profile(platform.DefaultEnv(), in)
 		},
 	}, nil
 }
@@ -246,6 +268,7 @@ func runSetup(cmd *cobra.Command, env Env, opts *Options, flags setupFlags) erro
 	if err != nil {
 		return err
 	}
+	recordProfile(ctx, host)
 
 	unlock, err := host.Lock(ctx)
 	if err != nil {
