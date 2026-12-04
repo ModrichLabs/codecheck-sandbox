@@ -332,7 +332,12 @@ func runEngine(ctx context.Context, env Env, opts *Options, host *SetupHost, ste
 			Title: "CodeCheck Sandbox setup", Theme: theme.New(lipgloss.HasDarkBackground(os.Stdin, os.Stdout)),
 			Sidebar: setup.Sidebar(), Steps: setup.Info(steps), Run: run, Handover: host.Handover,
 		})
-		if _, err := tea.NewProgram(app, tea.WithContext(ctx)).Run(); err != nil {
+		_, err := tea.NewProgram(app, tea.WithContext(ctx)).Run()
+		// A quit returns before the engine stops; its callbacks record the
+		// manifest items and the phase reached, which the caller reads next.
+		app.Stop()
+		app.Wait()
+		if err != nil {
 			return err
 		}
 		return app.Err()

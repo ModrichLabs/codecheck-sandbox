@@ -3,7 +3,9 @@ package tui
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/ModrichLabs/codecheck-sandbox/internal/step"
 	"github.com/ModrichLabs/codecheck-sandbox/internal/theme"
@@ -72,6 +74,27 @@ func TestQuitWhileIdleQuitsAtOnce(t *testing.T) {
 	if !errors.Is(h.app().Err(), ErrQuit) {
 		t.Errorf("Err = %v, want ErrQuit", h.app().Err())
 	}
+}
+
+// Quitting returns before the engine notices; Wait holds the caller until the
+// engine has returned, so nothing it records arrives after the caller reads.
+func TestWaitHoldsUntilTheEngineReturns(t *testing.T) {
+	var finished atomic.Bool
+	h := start(t, New(testConfig(func(ctx context.Context, opts step.Options) error {
+		emit(ctx, opts, ev(step.StepStarted, "platform-kvm"))
+		<-ctx.Done()
+		time.Sleep(50 * time.Millisecond) // a step winding down
+		finished.Store(true)
+		return ctx.Err()
+	})))
+	h.until("the first step", func(a *App) bool { return a.StepState("platform-kvm") == theme.Running })
+	h.press("q")
+	h.untilQuit()
+	h.app().Wait()
+	if !finished.Load() {
+		t.Error("Wait returned while the engine still ran")
+	}
+	New(testConfig(nil)).Wait() // a run that never started doesn't block
 }
 
 // The engine's own end, arriving after a quit, mustn't replace ErrQuit.

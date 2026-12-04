@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 
 	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
@@ -65,6 +66,7 @@ type App struct {
 	events   chan step.Event
 	requests chan any // confirmReq, elevateReq
 	done     chan error
+	running  sync.WaitGroup // the engine goroutine
 
 	states   map[string]theme.State
 	current  string // the step the engine works on
@@ -102,6 +104,11 @@ func (a *App) Init() tea.Cmd {
 // interface unchanged.
 func (a *App) Stop() { a.cancel() }
 
+// Wait blocks until the engine run, if one started, has returned. Quitting
+// cancels the run but returns at once, so call Wait before reading anything
+// the run's callbacks write.
+func (a *App) Wait() { a.running.Wait() }
+
 // Err returns how the run ended: nil, the engine's error or ErrQuit.
 func (a *App) Err() error { return a.err }
 
@@ -117,7 +124,7 @@ func (a *App) startRun() {
 		opts.Elevate = a.elevate
 	}
 	ctx, run := a.ctx, a.cfg.Run
-	go func() { a.done <- run(ctx, opts) }()
+	a.running.Go(func() { a.done <- run(ctx, opts) })
 }
 
 type runDoneMsg struct{ err error }
