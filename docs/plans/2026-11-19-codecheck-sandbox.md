@@ -16,40 +16,39 @@ _Updated 2026-12-05._
   pipeline (#14), the README mascot (#15) and M12 interface (#16), into `main`.
   Spec amendment 9 (2026-11-21): the host precomputes diff-mode changes, so
   Claude gets no Bash at all.
-- **In review:** M13, commands, PR #17 on `feat/commands`: every task done
-  (`config.toml`, `telemetry`, `review` with `--cwe` and `--prompt`, `selftest`,
-  `canary`, `setup` with the components step and `--kernel`, `doctor` and
-  `--bundle`, `rebuild`, `uninstall` with its footprint scan, and the log in
-  every command). `/code-review medium` found 10 issues, all fixed test-first:
-  `uninstall --purge` ran `RemoveAll` on the reports folder, which `~` or
-  `/home` could name (now the reports folder must sit inside the home, and the
-  purge removes only folders holding a `summary.json`); doas and run0 prompted
-  for the password under the running review screen (now `Sandbox.Login` runs
-  before any screen); the selftest silently dropped ports, even `--port` ones,
-  past 15 (now the user's come first, with a warning for any listening port left
-  out); setup's closing selftest skipped the listening ports; the sudoers
-  account came from `$USER` (now `user.Current`); the canary accepted CWE-893
-  for CWE-89 (now a word boundary); the bundle listed sizes from before
+- **Merged 2026-12-05:** M13, commands, PR #17 from `feat/commands`: every task
+  done (`config.toml`, `telemetry`, `review` with `--cwe` and `--prompt`,
+  `selftest`, `canary`, `setup` with the components step and `--kernel`,
+  `doctor` and `--bundle`, `rebuild`, `uninstall` with its footprint scan, and
+  the log in every command). `/code-review medium` found 10 issues, all fixed
+  test-first: `uninstall --purge` ran `RemoveAll` on the reports folder, which
+  `~` or `/home` could name (now the reports folder must sit inside the home,
+  and the purge removes only folders holding a `summary.json`); doas and run0
+  prompted for the password under the running review screen (now `Sandbox.Login`
+  runs before any screen); the selftest silently dropped ports, even `--port`
+  ones, past 15 (now the user's come first, with a warning for any listening
+  port left out); setup's closing selftest skipped the listening ports; the
+  sudoers account came from `$USER` (now `user.Current`); the canary accepted
+  CWE-893 for CWE-89 (now a word boundary); the bundle listed sizes from before
   redaction and ignored `--out` without `--bundle`; `telemetry on` claimed
   reports went out under `DO_NOT_TRACK`; `listeningPorts` missed `*%iface` and
   IPv4-mapped addresses; and some comments broke E-Prime. Untested until M15: a
   real interactive setup, review and uninstall, and doas or run0 hosts.
-- **In progress:** M14, docs, on `feat/docs`, stacked on `feat/commands` (rebase
-  onto `origin/main` once #17 merges). Done: the `environment_profile` event,
-  the review, probe, setup-phase and `launch_refused` events (with cc-launch's
-  per-check exit codes 9-12), the weekly pins workflow, every `docs/usage/`
-  page, `docs/architecture.md` (plus a fix: uninstall now removes the proxy's
-  deny log), the README, the changelog and the private deployment plan note.
-  `/code-review medium` (over `feat/commands...HEAD`) found 5 issues: 3 fixed
-  test-first (every failed selftest probe went out as "other", since
-  cc-selftest's ids never matched telemetry's list, and the test used made-up
-  ids; quitting setup's screen left the engine writing the phase reached and the
-  manifest items while setup read them, now `tui.App.Wait`; the pins check
-  called GitHub's API without the job's token). Rejected 2: "a `bundle` command
-  sends `environment_profile`" (no such command; `doctor --bundle` sends one
-  event, as documented), and making `systemctl clean` failures non-fatal on
-  uninstall (a half-removed unit already fails `disable --now`, and a log left
-  behind should stay an error). Next: the pull request.
+- **In review:** M14, docs, PR #18 on `feat/docs`, rebased onto `main` after #17
+  merged. Done: the `environment_profile` event, the review, probe, setup-phase
+  and `launch_refused` events (with cc-launch's per-check exit codes 9-12), the
+  weekly pins workflow, every `docs/usage/` page, `docs/architecture.md` (plus a
+  fix: uninstall now removes the proxy's deny log), the README, the changelog
+  and the private deployment plan note. `/code-review medium` (over
+  `feat/commands...HEAD`) found 5 issues: 3 fixed test-first (every failed
+  selftest probe went out as "other", since cc-selftest's ids never matched
+  telemetry's list, and the test used made-up ids; quitting setup's screen left
+  the engine writing the phase reached and the manifest items while setup read
+  them, now `tui.App.Wait`; the pins check called GitHub's API without the job's
+  token). Rejected 2: "a `bundle` command sends `environment_profile`" (no such
+  command; `doctor --bundle` sends one event, as documented), and making
+  `systemctl clean` failures non-fatal on uninstall (a half-removed unit already
+  fails `disable --now`, and a log left behind should stay an error). Next: M15.
 - **M12 notes:** `/code-review medium` found 10 issues; 9 fixed test-first (a
   short terminal crashed on the 15-step host phase; a network failure in the key
   check stuck; Ctrl+C did nothing on the consent screen; the keep-alive outlived
