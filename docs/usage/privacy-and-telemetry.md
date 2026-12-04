@@ -1,9 +1,5 @@
 # Privacy and telemetry
 
-> **Off in this release.** The telemetry code exists, but nothing can switch it
-> on until setup gains its consent question. The lists below match the events
-> the code defines.
-
 ## What always leaves your machine
 
 - **The code under review goes to Anthropic.** CodeCheck sends it to Anthropic's
@@ -43,19 +39,24 @@ containment holds in practice.
 - **Never slows you down.** Events go in one batch at the end of a command, with
   a 3-second limit, and get dropped quietly on failure.
 
-### What a report may contain
+### The events
 
-- **Usage:** the command run, the setup phase reached, each step's outcome, the
-  review mode (full, diff or pull request), duration, cost and sub-agent count
-  as ranges (for example "US$1–5"), and the versions of codecheck-sandbox and
-  Claude Code.
-- **Errors:** the kind of error, the step it happened in, and a stack trace of
-  this project's own function names and file paths, never the error message.
-- **Environment:** distribution family and version, CPU architecture, kernel
-  version (major and minor only), RAM and disk as ranges, firewall manager,
-  SELinux or AppArmor mode, the privilege tool, and the Firecracker version.
-- **Security signals, as counts:** proxy denials per review, `selftest` probes
-  that failed, and `cc-launch` refusals by reason.
+The CLI sends at most these eight events. Every property holds a value from a
+fixed list, a range or a version number; the lists below give each one.
+
+| Event                   | Sent                                                 | Properties                                                                                                                                                                                                      |
+| ----------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `command_run`           | once per command                                     | `command` (the top-level command), `outcome` (ok, failed, declined, skipped), `duration` (a range such as "1-5m"), `cli_version`                                                                                |
+| `setup_phase_reached`   | once per `setup`                                     | `phase`: the furthest phase reached (platform, components, details, host, guest, verify, summary)                                                                                                               |
+| `step_finished`         | once per setup step that runs                        | `step` (the step's id, from setup's own list), `outcome`, `duration`                                                                                                                                            |
+| `environment_profile`   | once per `setup` and `doctor`                        | `distro_family`, `distro_version`, `arch`, `kernel` (major and minor only), `ram` and `disk` (ranges such as "8-16GB"), `firewall`, `security_module`, `security_mode`, `privilege_tool`, `firecracker_version` |
+| `review_finished`       | once per `review`                                    | `mode` (full, diff, pr), `outcome`, `duration`, `cost` (a range such as "$1-5"), `sub_agents` and `proxy_denials` (counts as ranges such as "2-5"), `cli_version`, `claude_version`                             |
+| `selftest_probe_failed` | once per probe that got out of the sandbox           | `probe`: other-port, ipv6-link-local, docker-port, dns, spoofed-source or outside-host                                                                                                                          |
+| `launch_refused`        | when `cc-launch` refuses to boot a VM                | `reason`: lock, image_hash, rule_hash, listener_owner, run_disks, or other                                                                                                                                      |
+| `$exception`            | when a command fails, unless you declined a question | `kind` (the kind of error, from a fixed list), `step`, and a stack of up to 20 frames, each this project's own function name, file path and line number                                                         |
+
+Any value outside its list goes as "other". The consent screen in setup shows a
+sample of these events, filled in with realistic values, before you choose.
 
 ### What a report never contains
 

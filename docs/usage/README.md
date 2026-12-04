@@ -3,10 +3,8 @@
 This guide takes you from a bare Linux machine to your first contained CodeCheck
 review.
 
-> **Status: pre-release.** codecheck-sandbox has not shipped a working release
-> yet. Pages marked **Planned** describe the intended behaviour from the
-> [design spec](../specs/2026-11-19-codecheck-sandbox-wizard.md); they turn into
-> instructions as each part lands.
+> **Status: pre-release (`0.1.0-dev`).** Every command works, but no release
+> exists yet: build from source, and treat it as early software.
 
 1. [Requirements](requirements.md): what your machine and account need.
 2. [Install](install.md): getting the `codecheck-sandbox` binary.

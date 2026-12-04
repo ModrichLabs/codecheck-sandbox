@@ -2,7 +2,7 @@
 
 ## Where we are (resume here)
 
-_Updated 2026-11-22._
+_Updated 2026-12-05._
 
 - **Done:** M0 (spikes S1–S5 and the gate; all spec amendments approved) and M1
   (scaffold, command tree, licence, community files, documentation skeleton).
@@ -16,7 +16,7 @@ _Updated 2026-11-22._
   pipeline (#14), the README mascot (#15) and M12 interface (#16), into `main`.
   Spec amendment 9 (2026-11-21): the host precomputes diff-mode changes, so
   Claude gets no Bash at all.
-- **In progress:** M13, commands, on `feat/commands`: every task done
+- **In review:** M13, commands, PR #17 on `feat/commands`: every task done
   (`config.toml`, `telemetry`, `review` with `--cwe` and `--prompt`, `selftest`,
   `canary`, `setup` with the components step and `--kernel`, `doctor` and
   `--bundle`, `rebuild`, `uninstall` with its footprint scan, and the log in
@@ -32,9 +32,14 @@ _Updated 2026-11-22._
   for CWE-89 (now a word boundary); the bundle listed sizes from before
   redaction and ignored `--out` without `--bundle`; `telemetry on` claimed
   reports went out under `DO_NOT_TRACK`; `listeningPorts` missed `*%iface` and
-  IPv4-mapped addresses; and some comments broke E-Prime. Next: the pull
-  request, then M14 (docs). Untested until M15: a real interactive setup, review
-  and uninstall, and doas or run0 hosts.
+  IPv4-mapped addresses; and some comments broke E-Prime. Untested until M15: a
+  real interactive setup, review and uninstall, and doas or run0 hosts.
+- **In progress:** M14, docs, on `feat/docs`, stacked on `feat/commands` (rebase
+  onto `origin/main` once #17 merges). Done: the `environment_profile` event,
+  the review, probe, setup-phase and `launch_refused` events (with cc-launch's
+  per-check exit codes 9-12), the weekly pins workflow, and every `docs/usage/`
+  page. Next: `docs/architecture.md`, then the README and changelog, then the
+  private deployment plan.
 - **M12 notes:** `/code-review medium` found 10 issues; 9 fixed test-first (a
   short terminal crashed on the 15-step host phase; a network failure in the key
   check stuck; Ctrl+C did nothing on the consent screen; the keep-alive outlived
@@ -1551,12 +1556,25 @@ Breakdown (2026-11-21; nothing installed Firecracker and the jailer yet, and
 
 ## M14. Docs
 
-- [ ] Complete every `docs/usage/` page against the built tool: requirements,
+- [x] Complete every `docs/usage/` page against the built tool: requirements,
       install (`go install ./cmd/...`, then `codecheck-sandbox setup`), the
       setup walkthrough with screenshots or captured screens, each command and
       flag, unattended mode, troubleshooting by failing step, privacy and
       telemetry (the exact event list), and uninstall. Remove every "planned"
       marker or keep it only for deferred items.
+  - _Done:_ Each page checked against the code. The setup page embeds the
+    confirm screen from `internal/tui/testdata/confirm.golden` as a captured
+    screen (text, so it needs no image upkeep; refresh it if the golden file
+    changes). The privacy page lists all eight events with every property and
+    its allowed values; `canary` sends no `review_finished`, so the page says
+    "once per `review`". Only the release-binaries "Planned" note stays. **Found
+    while writing it:** nothing sent `launch_refused`, and cc-launch's single
+    refusal code 4 hid which check refused. **Decided 2026-12-05 (the maintainer
+    chose option A):** cc-launch now exits 9 (image hashes), 10 (firewall
+    rules), 11 (proxy listener) or 12 (run disks), keeping 4 for the binaries
+    check; the CLI's command wrapper maps those and 3 (lock) to the event's
+    reason, with 4 sent as "other". The troubleshooting table lists the new
+    codes.
 - [ ] Complete `docs/architecture.md`: diagrams of the host footprint, the boot
       and review flow, and trust boundaries; check each claim against the code.
 - [ ] `README.md`: final quick start and limits (Linux with KVM, x86_64, one VM
