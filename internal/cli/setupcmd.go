@@ -126,7 +126,7 @@ func newSetupHost(env Env, _ Options) (*SetupHost, error) {
 			return func() { l.Unlock() }, nil
 		},
 		Handover: tui.NewHandover(tool, system.ExecRunner{}),
-		Elevate:  plainLogin(env, tool),
+		Elevate:  plainLogin(env, tool, system.ExecRunner{}),
 		RemoveManifest: func(ctx context.Context) error {
 			res, err := priv.Run(ctx, system.Cmd{Name: "rm", Args: []string{"-f", "--", step.ManifestPath}, Root: true})
 			if err == nil && res.Code != 0 {
@@ -157,9 +157,15 @@ func newSetupHost(env Env, _ Options) (*SetupHost, error) {
 }
 
 // plainLogin runs the privilege tool's password prompt straight on the
-// terminal, for plain mode, then keeps the login fresh.
-func plainLogin(env Env, tool system.Tool) step.ElevateFunc {
+// terminal, for plain mode, then keeps the login fresh. A tool that needs no
+// password now (passwordless sudo, or a login cached with `sudo -v`) skips
+// the prompt, so unattended runs work without a terminal.
+func plainLogin(env Env, tool system.Tool, r system.Runner) step.ElevateFunc {
 	return func(ctx context.Context) error {
+		if system.LoginFresh(ctx, r, tool) {
+			system.StartKeepAlive(ctx, r, tool)
+			return nil
+		}
 		if !env.TTY {
 			return errors.New("root steps need a password prompt; run setup in a terminal")
 		}
@@ -168,7 +174,7 @@ func plainLogin(env Env, tool system.Tool) step.ElevateFunc {
 		if err := cmd.Run(); err != nil {
 			return fmt.Errorf("%w: %w", tui.ErrLoginFailed, err)
 		}
-		system.StartKeepAlive(ctx, system.ExecRunner{}, tool)
+		system.StartKeepAlive(ctx, r, tool)
 		return nil
 	}
 }
