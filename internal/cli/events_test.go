@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/ModrichLabs/codecheck-sandbox/internal/launch"
@@ -40,17 +41,23 @@ func TestReviewSendsReviewFinished(t *testing.T) {
 	}
 }
 
+// The IDs come from assets/guest/cc-selftest; telemetry's list groups them.
 func TestSelftestSendsEachFailedProbe(t *testing.T) {
+	ids := []string{"docker-bridge-2375", "no-dns", "host-port-5432", "no-host-ssh", "no-ipv6",
+		"no-spoofed-source", "no-direct-internet", "no-default-route", "no-sudo"}
+	want := []string{"docker-port", "dns", "other-port", "other-port", "ipv6-link-local",
+		"spoofed-source", "outside-host", "outside-host", "other"}
 	f := &fakeSandbox{result: review.RunResult{ReportDir: "/r", Summary: review.Summary{Outcome: review.OutcomeFailed,
-		Probes: &review.Probes{Failed: 2, FailedIDs: []string{"docker-port", "dns"}}}}}
+		Probes: &review.Probes{Failed: len(ids), FailedIDs: ids}}}}
 	var got []string
 	for _, e := range runCapturing(t, sandboxEnv(f), "selftest") {
 		if p, ok := e.(telemetry.SelftestProbeFailed); ok {
-			got = append(got, string(p.Probe))
+			props, _ := telemetry.Properties(p)
+			got = append(got, fmt.Sprint(props["probe"]))
 		}
 	}
-	if len(got) != 2 || got[0] != "docker-port" || got[1] != "dns" {
-		t.Errorf("probes = %v", got)
+	if !slices.Equal(got, want) {
+		t.Errorf("probes = %v, want %v", got, want)
 	}
 }
 

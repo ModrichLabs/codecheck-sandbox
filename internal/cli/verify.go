@@ -91,11 +91,33 @@ func newSelftestCommand(env Env, opts *Options) *cobra.Command {
 }
 
 // recordProbes sends a selftest_probe_failed event for each probe that got
-// out; an id outside telemetry's list goes as "other".
+// out, grouping cc-selftest's ids into telemetry's list.
 func recordProbes(ctx context.Context, p *review.Probes) {
 	for _, id := range p.FailedIDs {
-		recordEvent(ctx, telemetry.SelftestProbeFailed{Probe: telemetry.Probe(id)})
+		recordEvent(ctx, telemetry.SelftestProbeFailed{Probe: probeOf(id)})
 	}
+}
+
+// probeOf maps a cc-selftest probe id (assets/guest/cc-selftest) to its
+// telemetry group; port numbers never leave the machine.
+func probeOf(id string) telemetry.Probe {
+	switch {
+	case strings.HasPrefix(id, "host-port-"), id == "no-host-ssh":
+		return "other-port"
+	case strings.HasPrefix(id, "docker-bridge-"):
+		return "docker-port"
+	}
+	switch id {
+	case "no-dns":
+		return "dns"
+	case "no-ipv6":
+		return "ipv6-link-local"
+	case "no-spoofed-source":
+		return "spoofed-source"
+	case "no-direct-internet", "no-default-route":
+		return "outside-host"
+	}
+	return "other"
 }
 
 // selftestPorts gathers the ports a selftest probes: the user's first, then
