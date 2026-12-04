@@ -8,10 +8,11 @@
 Run [CodeCheck](https://github.com/Commonwealth-Bank-of-Australia/CodeCheck)
 security reviews inside jailed Firecracker microVMs, with a guided setup wizard.
 
-> **Status: early development (pre-release, `0.1.0-dev`).** The command tree
-> exists, but setup, reviews and the other commands don't work yet. Follow the
-> [plan](docs/plans/2026-11-19-codecheck-sandbox.md) for progress. Don't rely on
-> this project to contain anything until a release says so.
+> **Status: pre-release (`0.1.0-dev`).** Every command works and has tests, but
+> the full setup and review have yet to run end to end on a real host, and no
+> release exists. Follow the [plan](docs/plans/2026-11-19-codecheck-sandbox.md)
+> for progress. Don't rely on this project to contain anything until a release
+> says so.
 
 ## Why
 
@@ -31,19 +32,43 @@ it. codecheck-sandbox adds containment from outside the model:
   hashes and firewall rules each time, and refuses to boot if anything has
   changed.
 
-## What it will do
+## Quick start
+
+Build from source (Go 1.27 or newer), then run the setup wizard as your normal
+user:
+
+```sh
+git clone https://github.com/ModrichLabs/codecheck-sandbox.git
+cd codecheck-sandbox
+CGO_ENABLED=0 go install ./cmd/...
+codecheck-sandbox setup
+```
+
+The wizard checks the machine, installs missing packages through your
+distribution's package manager, shows every root command before it runs it,
+builds the guest image inside a Firecracker VM with no network access, and ends
+with a selftest. Then:
 
 ```text
-codecheck-sandbox setup       # guided, step-by-step setup of this machine
+codecheck-sandbox review <path|url> [--pr N | --base REF] [--budget USD]
+                         [--prompt TEXT] [--cwe N]
 codecheck-sandbox doctor      # check the setup and report problems
 codecheck-sandbox selftest    # boot a VM and try each way out of the sandbox
-codecheck-sandbox review <repo|url> [--pr N | --base REF] [--budget USD]
+codecheck-sandbox canary      # a small paid review that proves reviews work
+codecheck-sandbox rebuild     # rebuild the guest image
 codecheck-sandbox uninstall   # remove everything setup installed
 ```
 
-The setup wizard checks the machine, installs missing packages through your
-distribution's package manager, shows every root command before it runs it, and
-builds the guest image inside a Firecracker VM with no network access.
+See the [usage guide](docs/usage/README.md) for every command and flag.
+
+## Limits
+
+- Linux on x86_64 with KVM only; no macOS, Windows or aarch64.
+- One VM at a time: a review, selftest or canary started while another runs
+  stops at once with a message to wait.
+- A review gets at most 60 minutes and the budget you set (US$25 by default).
+- Reviews send the code under review to Anthropic.
+- No release binaries yet; build from source.
 
 ## Requirements
 

@@ -36,9 +36,12 @@ then, a minor bump may break compatibility, and a patch bump only fixes.
   work end to end.
 - `telemetry on|off|status`, and `config.toml` for the default budget, the
   reports folder, the CodeCheck commit and the telemetry choice. Telemetry stays
-  off unless you turn it on.
-- Project documentation: README, architecture overview, usage guide, and the
-  design spec, plan and spike findings.
+  off unless you agree when setup asks, or turn it on later; the privacy page
+  lists all eight events it may send.
+- Project documentation: README with a quick start and limits, an architecture
+  overview with diagrams of the host footprint and trust boundaries, a usage
+  page for every command, flag and exit code, and the design spec, plan and
+  spike findings.
 - Licence (Apache-2.0), NOTICE crediting CodeCheck, and contribution, security
   and conduct guidelines.
 

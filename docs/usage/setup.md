@@ -11,7 +11,28 @@ that already passes its check, so you can stop and resume at any time.
 ## Root steps: show, confirm, run
 
 Before any step that needs root, the wizard shows the exact commands and file
-contents. Press:
+contents, as in this captured screen of the host network phase:
+
+```text
+╭ CodeCheck Sandbox setup ─────────────────────────────────────────────────────────────────────────╮
+│ ✓ Welcome          │ Host network                                                                │
+│ ✓ Platform         │                                                                             │
+│ ✓ Components       │ ✓ fcjail user                                                               │
+│ ✓ Your details     │ ⣾ Review tap cc-tap0                                                        │
+│ ▸ Host network     │ · Firewall rules (nftables)                                                 │
+│ · Guest build      │ · Egress proxy service                                                      │
+│ · Verify           │                                                                             │
+│ · Summary          │ ╭ Needs root: review before running ──────────────────────────────────────╮ │
+│                    │ │ ip tuntap add dev cc-tap0 mode tap user fcjail                          │ │
+│                    │ │ ip addr add 172.16.0.1/30 dev cc-tap0                                   │ │
+│                    │ │ write /etc/codecheck-sandbox/rules.nft (0644, 107 bytes)                │ │
+│                    │ ╰─────────────────────────────────────────────────────────────────────────╯ │
+│                    │                                                                             │
+│                    │ [Enter] run   [d] show files   [s] skip   [q] quit                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+```
+
+Press:
 
 - **Enter** to run it,
 - **d** to read the full files,
@@ -28,28 +49,33 @@ even when a later step fails, so `uninstall` can remove exactly that.
 
 ## The phases
 
-1. **Welcome.** What setup will change, and a reminder that reviews send code to
-   Anthropic.
+The sidebar shows eight entries; this list follows the order setup works in.
+
+1. **Your details.** Asked first, before anything changes:
+   - your Anthropic API key, typed into a hidden field and tested against
+     Anthropic from this machine; setup stores it in a root-only file that only
+     the proxy service can read;
+   - the default per-review budget (US$25);
+   - where reports go (a folder inside your home);
+   - whether to send anonymous usage and error reports, asked once, off unless
+     you choose it, with a sample of exactly what gets sent (see
+     [privacy and telemetry](privacy-and-telemetry.md)).
+
+   Ctrl-C at any question stops setup before it changes anything.
+
 2. **Platform checks.** CPU, KVM, systemd, cgroups, memory, disk, privilege
    tool, firewall managers, and SELinux or AppArmor. See
    [requirements](requirements.md).
-3. **Components.** Detects your distribution and installs missing packages.
-4. **Your details.**
-   - Your Anthropic API key, typed into a hidden field and tested once. Setup
-     stores it in a root-only file that only the proxy service can read.
-   - The default per-review budget (US$25).
-   - Where reports go.
-   - The CodeCheck version to use.
-   - Whether to send anonymous usage and error reports (off unless you choose
-     it; see [privacy and telemetry](privacy-and-telemetry.md)).
-5. **Host setup.** The jail user, the tap device, the firewall table, the proxy
-   service, `cc-launch` and its sudoers rule, plus any firewalld, ufw,
-   NetworkManager or SELinux adjustments.
-6. **Guest build.** Downloads and verifies the inputs, then builds the guest
-   image inside a Firecracker VM with no network. Takes a few minutes.
-7. **Verify.** Runs `selftest`, which boots a VM and tries each way out of the
-   sandbox, and offers an optional paid `canary` review (about US$1–5).
-8. **Summary.** What got installed, and what to run next.
+3. **Components.** Detects your distribution and installs the missing packages,
+   and only those.
+4. **Host network.** The jail user, the tap device, the firewall table, the
+   proxy service with its CA and the API key, `cc-launch` and its sudoers rule,
+   plus any firewalld, ufw, NetworkManager or SELinux adjustments.
+5. **Guest build.** Downloads and verifies the inputs, then builds the guest
+   image inside a Firecracker VM with no network. Takes a few minutes. It builds
+   the CodeCheck commit in `config.toml`; `rebuild --commit` changes it later.
+6. **Verify.** Runs `selftest`, which boots a VM and tries each way out of the
+   sandbox, then suggests the optional paid `canary` review (about US$1–5).
 
 ## Unattended setup
 

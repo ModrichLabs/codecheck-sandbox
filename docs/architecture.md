@@ -4,10 +4,6 @@ This page explains how codecheck-sandbox works and why its containment holds. It
 summarises the [design spec](specs/2026-11-19-codecheck-sandbox-wizard.md),
 which holds the full detail and the reasoning behind each decision.
 
-> **Status:** design approved; implementation in progress. Sections describe the
-> intended design until the matching milestone lands, and the
-> [plan](plans/2026-11-19-codecheck-sandbox.md) tracks which parts exist.
-
 ## The problem
 
 [CodeCheck](https://github.com/Commonwealth-Bank-of-Australia/CodeCheck) runs
@@ -29,6 +25,43 @@ and the network.
 | `cc-guestinit`            | PID 1 inside the VM            | Mounts disks, configures the network, runs the job, then reboots so Firecracker exits |
 | `cc-claude`               | `agent` inside the VM          | Runs Claude Code with CodeCheck and a fixed, read-only tool set                       |
 
+## What setup installs
+
+Everything setup puts on the host, grouped by who owns it. The manifest records
+each item, and `uninstall` removes only what it records and only inside these
+paths.
+
+```mermaid
+flowchart LR
+    subgraph User["Your account"]
+        CLI["codecheck-sandbox, cc-launch, cc-guestinit<br/>(where go install put them)"]
+        CFG["~/.config/codecheck-sandbox/config.toml"]
+        LOG["~/.local/state/codecheck-sandbox/<br/>log/, telemetry/"]
+        REP["~/codecheck-reports (by default)"]
+        WORK["~/codecheck-work, ~/.cache/codecheck-sandbox<br/>(clones and the build cache)"]
+    end
+    subgraph Root["Root-owned"]
+        BIN["/usr/local/lib/codecheck-sandbox/bin/<br/>cc-launch, firecracker, jailer,<br/>codecheck-sandbox (for the proxy)"]
+        ETC["/etc/codecheck-sandbox/<br/>rules.nft, api-key, ca/"]
+        STATE["/var/lib/codecheck-sandbox/<br/>vmlinux, rootfs.ext4, images.sha256,<br/>rules.sha256, manifest.json, runs/"]
+        SUDO["/etc/sudoers.d/codecheck-sandbox<br/>(one NOPASSWD rule: cc-launch)"]
+        UNITS["codecheck-net.service<br/>codecheck-proxy.service"]
+        MISC["/etc/tmpfiles.d/codecheck-sandbox.conf<br/>/run/codecheck-sandbox/lock<br/>/srv/jailer/"]
+        DENY["/var/log/codecheck-sandbox/proxy.jsonl<br/>(the proxy's refusals)"]
+    end
+    subgraph Kernel["Kernel objects"]
+        TAP["tap cc-tap0, 172.16.0.1/30"]
+        NFT["nftables table inet codecheck"]
+        JAIL["user fcjail"]
+    end
+    UNITS --> TAP
+    UNITS --> NFT
+```
+
+Setup may also adjust firewalld, ufw, NetworkManager
+(`/etc/NetworkManager/conf.d/codecheck-sandbox.conf`) or SELinux labels, and
+install missing distribution packages; the manifest records each of those too.
+
 ## A review, end to end
 
 ```mermaid
@@ -43,7 +76,7 @@ sequenceDiagram
     U->>CLI: review <repo>
     CLI->>CLI: Fresh clone, harden .git, build code and config disks
     CLI->>L: sudo -n cc-launch <run-id>
-    L->>L: Check lock, image hashes, firewall-rule hash, proxy owner
+    L->>L: Check lock, binaries, image hashes, firewall-rule hash, proxy owner, run disks
     L->>VM: Boot under jailer (read-only root, code, config; blank output disk)
     VM->>P: CONNECT api.anthropic.com:443 (placeholder key)
     P->>A: Same request, real key
@@ -54,6 +87,38 @@ sequenceDiagram
 ```
 
 ## Trust boundaries
+
+```mermaid
+flowchart LR
+    subgraph Host["Host"]
+        subgraph UserSide["Your account"]
+            CLI["codecheck-sandbox"]
+        end
+        subgraph RootSide["Root"]
+            L["cc-launch<br/>(checks before every boot)"]
+            NFT{{"nftables table<br/>codecheck"}}
+            KEY[("API key<br/>root-only")]
+        end
+        P["codecheck-proxy<br/>(DynamicUser)"]
+        subgraph Jail["jailer: chroot, fcjail, seccomp, cgroups, PID ns"]
+            subgraph VM["Firecracker VM"]
+                C["Claude Code as agent<br/>Read, Grep, Glob, Agent, Skill<br/>placeholder key"]
+            end
+        end
+    end
+    A["api.anthropic.com"]
+    X["anything else"]
+
+    CLI -- "run id only (sudo -n)" --> L
+    L -- boots --> Jail
+    C -- "CONNECT api.anthropic.com:443<br/>via cc-tap0" --> NFT
+    NFT -- "172.16.0.1:3180 only" --> P
+    NFT -. "dropped" .-> X
+    KEY -- "systemd credential" --> P
+    P -- "real key, TLS" --> A
+```
+
+Each numbered boundary below matches a box or arrow above.
 
 1. **Guest to host network.** The VM's only interface, the tap `cc-tap0`,
    reaches `172.16.0.1:3180` (the proxy) and nothing else. An nftables table
@@ -72,9 +137,10 @@ sequenceDiagram
    unprivileged user, seccomp filters, cgroups v2 and a new PID namespace,
    inside a `systemd-run` scope with a hard time limit.
 5. **Root on the host.** Only `cc-launch` runs as root without a password. It
-   takes a run id and nothing else, and before each boot it checks the kernel
-   and root disk hashes, the firewall rules' hash, and that the real proxy
-   service owns the proxy port. Any mismatch stops the run. Afterwards it reads
+   takes a run id and nothing else, and before each boot it checks its own
+   binaries, the kernel and root disk hashes, the firewall rules' hash, that the
+   real proxy service owns the proxy port, and the run's disks. Any mismatch
+   stops the run, with an exit code that names the check. Afterwards it reads
    the output disk, which the guest wrote, only through `debugfs` running as
    `nobody` with no capabilities, and copies a fixed list of files, each with a
    size cap.
@@ -99,9 +165,11 @@ reviews share one `flock` on `/run/codecheck-sandbox/lock`, so two of them never
 change the footprint at once.
 
 Root steps show their commands and file contents before running, unless you pass
-`--yes`. The terminal hands over to `sudo -v` once for your password; after
-that, root commands run with `sudo -n`, so nothing can prompt behind the
-interface.
+`--yes`. The terminal hands over to the privilege tool once for your password;
+after that, root commands run with its no-prompt flag (`sudo -n`, for example),
+so nothing can prompt behind the interface. Reviews need no password with sudo
+or sudo-rs, which read the sandbox's sudoers rule; doas and run0 can't, so each
+review asks once before its screen opens.
 
 The interface (`internal/tui`, styled by `internal/theme`) runs the engine on
 its own goroutine and turns its events, approval questions and password
