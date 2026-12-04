@@ -26,6 +26,8 @@ jobs:
           go-version-file: go.mod
           cache: false
       - name: Check every pinned URL and the kernel's hash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
           go test -tags pincheck -count=1 -v ./internal/pins/ -run Pinned 2>&1 | tee pincheck.log
