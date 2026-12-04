@@ -39,8 +39,8 @@ _Updated 2026-12-05._
   the review, probe, setup-phase and `launch_refused` events (with cc-launch's
   per-check exit codes 9-12), the weekly pins workflow, every `docs/usage/`
   page, `docs/architecture.md` (plus a fix: uninstall now removes the proxy's
-  deny log), the README and the changelog. Next: the private deployment plan,
-  then the review and the pull request.
+  deny log), the README and the changelog. and the private deployment plan note.
+  Next: the review and the pull request.
 - **M12 notes:** `/code-review medium` found 10 issues; 9 fixed test-first (a
   short terminal crashed on the 15-step host phase; a network failure in the key
   check stuck; Ctrl+C did nothing on the consent screen; the keep-alive outlived
@@ -1611,9 +1611,12 @@ Breakdown (2026-11-21; nothing installed Firecracker and the jailer yet, and
     `setup --kernel`. **Permissions:** the workflow starts from none, and the
     job gets `issues: write` plus `contents: read`, which checkout needs.
     actionlint (with ShellCheck) passes.
-- [ ] Update the maintainer's private deployment plan document: a note at the
+- [x] Update the maintainer's private deployment plan document: a note at the
       top that the CLI now automates it, plus the proxy and key-injection
       change. (The maintainer has the link.)
+  - _Done:_ A dated note under the byline (2026-12-05) says the CLI automates
+    Phases 2-5, then names the two departures: the key-injecting proxy in place
+    of the Squid allowlist, and no shell for Claude and no Docker build.
 
 ## M15. Integration and finish
 
