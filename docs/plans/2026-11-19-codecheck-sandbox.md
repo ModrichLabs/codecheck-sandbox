@@ -39,8 +39,17 @@ _Updated 2026-12-05._
   the review, probe, setup-phase and `launch_refused` events (with cc-launch's
   per-check exit codes 9-12), the weekly pins workflow, every `docs/usage/`
   page, `docs/architecture.md` (plus a fix: uninstall now removes the proxy's
-  deny log), the README and the changelog. and the private deployment plan note.
-  Next: the review and the pull request.
+  deny log), the README, the changelog and the private deployment plan note.
+  `/code-review medium` (over `feat/commands...HEAD`) found 5 issues: 3 fixed
+  test-first (every failed selftest probe went out as "other", since
+  cc-selftest's ids never matched telemetry's list, and the test used made-up
+  ids; quitting setup's screen left the engine writing the phase reached and the
+  manifest items while setup read them, now `tui.App.Wait`; the pins check
+  called GitHub's API without the job's token). Rejected 2: "a `bundle` command
+  sends `environment_profile`" (no such command; `doctor --bundle` sends one
+  event, as documented), and making `systemctl clean` failures non-fatal on
+  uninstall (a half-removed unit already fails `disable --now`, and a log left
+  behind should stay an error). Next: the pull request.
 - **M12 notes:** `/code-review medium` found 10 issues; 9 fixed test-first (a
   short terminal crashed on the 15-step host phase; a network failure in the key
   check stuck; Ctrl+C did nothing on the consent screen; the keep-alive outlived
