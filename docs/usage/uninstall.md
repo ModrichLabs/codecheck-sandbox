@@ -13,7 +13,8 @@ Setup records everything it creates in a root-owned manifest. `uninstall` lists
 what it will remove, asks you to confirm, and then reverses each step in the
 opposite order:
 
-- the proxy service, the tap device and the firewall table;
+- the proxy service and its log of refused requests, the tap device and the
+  firewall table;
 - `cc-launch` and its sudoers rule;
 - the guest image, the kernel, Firecracker and the jailer files;
 - the `fcjail` user;

@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/ModrichLabs/codecheck-sandbox/internal/step"
 )
 
 func TestProxyBinaryStep(t *testing.T) {
@@ -165,5 +167,33 @@ func TestProxyServiceStep(t *testing.T) {
 	r.run.On("systemctl", "is-active").Return(ok(0))
 	if !check(t, r.step(t, "host-proxy-service")).OK {
 		t.Error("an enabled, active, current unit failed")
+	}
+}
+
+// The unit's LogsDirectory holds the deny log under /var/log/private, which
+// removing the unit file leaves behind; undo must clear it while systemd
+// still knows the unit.
+func TestProxyServiceUndoRemovesTheDenyLog(t *testing.T) {
+	r := newRig()
+	r.write(t, "/etc/systemd/system/codecheck-proxy.service", rendered(t, "codecheck-proxy.service"), 0o644)
+	for range 3 {
+		r.run.On("systemctl").Return(ok(0))
+	}
+	r.run.On("rm").Return(ok(0))
+	items := []step.Item{
+		{ID: "host-proxy-service", Kind: step.KindFile, Path: "/etc/systemd/system/codecheck-proxy.service", State: step.Created},
+		{ID: "host-proxy-service", Kind: step.KindUnit, Name: "codecheck-proxy.service", State: step.Created},
+	}
+	if err := r.step(t, "host-proxy-service").Undo(context.Background(), items); err != nil {
+		t.Fatal(err)
+	}
+	got := r.argvs()
+	disable := slices.Index(got, "# systemctl disable --now codecheck-proxy.service")
+	clean := slices.Index(got, "# systemctl clean --what=logs codecheck-proxy.service")
+	removed := slices.IndexFunc(got, func(c string) bool {
+		return strings.Contains(c, "codecheck-proxy.service") && strings.HasPrefix(c, "# rm")
+	})
+	if disable < 0 || clean < disable || (removed >= 0 && removed < clean) {
+		t.Errorf("want disable, then clean the logs, then remove the file; ran %v", got)
 	}
 }
