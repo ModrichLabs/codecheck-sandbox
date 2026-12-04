@@ -38,8 +38,9 @@ _Updated 2026-12-05._
   onto `origin/main` once #17 merges). Done: the `environment_profile` event,
   the review, probe, setup-phase and `launch_refused` events (with cc-launch's
   per-check exit codes 9-12), the weekly pins workflow, and every `docs/usage/`
-  page. Next: `docs/architecture.md`, then the README and changelog, then the
-  private deployment plan.
+  page, and `docs/architecture.md` (plus a fix: uninstall now removes the
+  proxy's deny log). Next: the README and changelog, then the private deployment
+  plan.
 - **M12 notes:** `/code-review medium` found 10 issues; 9 fixed test-first (a
   short terminal crashed on the 15-step host phase; a network failure in the key
   check stuck; Ctrl+C did nothing on the consent screen; the keep-alive outlived
@@ -1575,8 +1576,17 @@ Breakdown (2026-11-21; nothing installed Firecracker and the jailer yet, and
     check; the CLI's command wrapper maps those and 3 (lock) to the event's
     reason, with 4 sent as "other". The troubleshooting table lists the new
     codes.
-- [ ] Complete `docs/architecture.md`: diagrams of the host footprint, the boot
+- [x] Complete `docs/architecture.md`: diagrams of the host footprint, the boot
       and review flow, and trust boundaries; check each claim against the code.
+  - _Done:_ Added Mermaid diagrams of the host footprint (by owner, from the
+    manifest allowlist and `launch.DefaultPaths`) and the trust boundaries; the
+    review sequence now lists all six pre-boot checks, and the privilege text
+    covers doas and run0. **Found while checking:** uninstall left the proxy's
+    deny log in `/var/log/private/codecheck-sandbox` (the unit's
+    `LogsDirectory`); the proxy step's undo now runs
+    `systemctl clean --what=logs` (fixed test-first). Also documented that even
+    `--purge` keeps `~/.config` and `~/.local/state`. The Mermaid CLI couldn't
+    run here, so the diagrams get their first render on GitHub.
 - [ ] `README.md`: final quick start and limits (Linux with KVM, x86_64, one VM
       at a time). Fill in `CHANGELOG.md` `[Unreleased]`.
 - [x] `.github/workflows/pins.yml`: a weekly scheduled check (plus manual

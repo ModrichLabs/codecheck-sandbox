@@ -31,6 +31,10 @@ or ufw allowance then needs removing by hand.
 `--yes` removes without asking, and `--dry-run` only lists. If a step fails, the
 manifest stays, so running `uninstall` again picks up what remains.
 
+Even `--purge` keeps your settings (`~/.config/codecheck-sandbox/`) and logs
+(`~/.local/state/codecheck-sandbox/`); delete those folders by hand if you want
+them gone.
+
 Afterwards, `codecheck-sandbox doctor` should report nothing installed. Remove
 the `codecheck-sandbox` binary itself with
 `rm "$(command -v codecheck-sandbox)"`.
