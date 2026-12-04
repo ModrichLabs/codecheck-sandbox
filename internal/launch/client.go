@@ -20,19 +20,44 @@ const (
 	ExitTimeout     = 6
 	ExitResults     = 7
 	ExitEnvironment = 8
-	ExitInterrupted = 130
+	// One code per pre-boot check, so the CLI can name the refusal; any other
+	// check still exits ExitRefused.
+	ExitRefusedImages   = 9
+	ExitRefusedRules    = 10
+	ExitRefusedProxy    = 11
+	ExitRefusedRunDisks = 12
+	ExitInterrupted     = 130
 )
 
+// RefusalExit gives the exit code for a refusal by the named check.
+func RefusalExit(check string) int {
+	switch check {
+	case CheckImages:
+		return ExitRefusedImages
+	case CheckRules:
+		return ExitRefusedRules
+	case CheckProxy:
+		return ExitRefusedProxy
+	case CheckRunDisks:
+		return ExitRefusedRunDisks
+	}
+	return ExitRefused
+}
+
 var exitMeanings = map[int]string{
-	ExitFailure:     "cc-launch failed; its output above says why",
-	ExitUsage:       "cc-launch refused its arguments (a bug in codecheck-sandbox)",
-	ExitBusy:        "another sandbox run holds the lock; wait for it to finish",
-	ExitRefused:     "a pre-boot check refused the run; run codecheck-sandbox doctor",
-	ExitBoot:        "the VM failed to start",
-	ExitTimeout:     "the VM ran past its time limit and got stopped",
-	ExitResults:     "the results could not be copied off the output disk",
-	ExitEnvironment: "the sandbox lacks its setup; run codecheck-sandbox setup",
-	ExitInterrupted: "the run got interrupted",
+	ExitFailure:         "cc-launch failed; its output above says why",
+	ExitUsage:           "cc-launch refused its arguments (a bug in codecheck-sandbox)",
+	ExitBusy:            "another sandbox run holds the lock; wait for it to finish",
+	ExitRefused:         "a pre-boot check refused the run; run codecheck-sandbox doctor",
+	ExitBoot:            "the VM failed to start",
+	ExitTimeout:         "the VM ran past its time limit and got stopped",
+	ExitResults:         "the results could not be copied off the output disk",
+	ExitEnvironment:     "the sandbox lacks its setup; run codecheck-sandbox setup",
+	ExitRefusedImages:   "the guest image no longer matches its recorded hash; run codecheck-sandbox rebuild",
+	ExitRefusedRules:    "the sandbox's firewall rules changed or went missing; run codecheck-sandbox setup",
+	ExitRefusedProxy:    "the proxy's listener belongs to the wrong process, or none; run codecheck-sandbox doctor",
+	ExitRefusedRunDisks: "the run's disks failed their checks; run the command again",
+	ExitInterrupted:     "the run got interrupted",
 }
 
 // ExitError reports a cc-launch run that ended with a non-zero exit code.

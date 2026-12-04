@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"fmt"
 	"testing"
 
+	"github.com/ModrichLabs/codecheck-sandbox/internal/launch"
 	"github.com/ModrichLabs/codecheck-sandbox/internal/review"
 	"github.com/ModrichLabs/codecheck-sandbox/internal/step"
 	"github.com/ModrichLabs/codecheck-sandbox/internal/telemetry"
@@ -49,6 +51,24 @@ func TestSelftestSendsEachFailedProbe(t *testing.T) {
 	}
 	if len(got) != 2 || got[0] != "docker-port" || got[1] != "dns" {
 		t.Errorf("probes = %v", got)
+	}
+}
+
+func TestALaunchRefusalSendsItsReason(t *testing.T) {
+	for code, want := range map[int]telemetry.RefusalReason{
+		launch.ExitBusy: "lock", launch.ExitRefused: "other", launch.ExitRefusedImages: "image_hash",
+		launch.ExitRefusedRules: "rule_hash", launch.ExitRefusedProxy: "listener_owner",
+		launch.ExitRefusedRunDisks: "run_disks",
+	} {
+		f := &fakeSandbox{err: fmt.Errorf("run: %w", &launch.ExitError{Code: code})}
+		lr, ok := eventOf[telemetry.LaunchRefused](runCapturing(t, sandboxEnv(f), "review", "x"))
+		if !ok || lr.Reason != want {
+			t.Errorf("exit %d: launch_refused %q (sent %v), want %q", code, lr.Reason, ok, want)
+		}
+	}
+	f := &fakeSandbox{err: &launch.ExitError{Code: launch.ExitBoot}}
+	if _, ok := eventOf[telemetry.LaunchRefused](runCapturing(t, sandboxEnv(f), "selftest")); ok {
+		t.Error("a VM that failed to start counted as a refusal")
 	}
 }
 

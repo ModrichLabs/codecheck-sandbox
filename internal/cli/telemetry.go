@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/ModrichLabs/codecheck-sandbox/internal/buildinfo"
+	"github.com/ModrichLabs/codecheck-sandbox/internal/launch"
 	"github.com/ModrichLabs/codecheck-sandbox/internal/step"
 	"github.com/ModrichLabs/codecheck-sandbox/internal/system"
 	"github.com/ModrichLabs/codecheck-sandbox/internal/telemetry"
@@ -73,6 +74,9 @@ func wrapTree(c *cobra.Command, name string, env Env, opts *Options, newClient C
 		for _, e := range sink.take() {
 			client.Capture(e)
 		}
+		if reason, ok := launchRefusal(err); ok {
+			client.Capture(telemetry.LaunchRefused{Reason: reason})
+		}
 		if err != nil && !errors.Is(err, step.ErrDeclined) {
 			client.Capture(telemetry.NewException(err, ""))
 		}
@@ -135,4 +139,29 @@ func outcomeOf(err error) telemetry.Outcome {
 		return telemetry.OutcomeDeclined
 	}
 	return telemetry.OutcomeFailed
+}
+
+// launchRefusal names why cc-launch refused the run, when err carries one of
+// its refusal exit codes. A refusal by a check without its own code goes as
+// "other".
+func launchRefusal(err error) (telemetry.RefusalReason, bool) {
+	var ee *launch.ExitError
+	if !errors.As(err, &ee) {
+		return "", false
+	}
+	switch ee.Code {
+	case launch.ExitBusy:
+		return "lock", true
+	case launch.ExitRefused:
+		return "other", true
+	case launch.ExitRefusedImages:
+		return "image_hash", true
+	case launch.ExitRefusedRules:
+		return "rule_hash", true
+	case launch.ExitRefusedProxy:
+		return "listener_owner", true
+	case launch.ExitRefusedRunDisks:
+		return "run_disks", true
+	}
+	return "", false
 }
