@@ -48,7 +48,12 @@ _Updated 2026-12-05._
   token). Rejected 2: "a `bundle` command sends `environment_profile`" (no such
   command; `doctor --bundle` sends one event, as documented), and making
   `systemctl clean` failures non-fatal on uninstall (a half-removed unit already
-  fails `disable --now`, and a log left behind should stay an error). Next: M15.
+  fails `disable --now`, and a log left behind should stay an error).
+- **In progress:** M15 on `feat/integration`, stacked on `feat/docs`. Written:
+  the integration test, and a fix for unattended setup without a terminal.
+  **Waiting on the maintainer:** running the integration test (root, the API
+  key, about US$1-5), the manual handover checklist, and the pilot (budget
+  US$25).
 - **M12 notes:** `/code-review medium` found 10 issues; 9 fixed test-first (a
   short terminal crashed on the 15-step host phase; a network failure in the key
   check stuck; Ctrl+C did nothing on the consent screen; the keep-alive outlived
@@ -1638,6 +1643,17 @@ Breakdown (2026-11-21; nothing installed Firecracker and the jailer yet, and
 
   Run:
   `CODECHECK_API_KEY=… go test -tags integration ./integration/ -timeout 90m`.
+
+  - _Progress (2026-12-05):_ Written in `integration/integration_test.go`; not
+    yet run. It builds the three binaries, isolates settings and logs in
+    throwaway XDG folders, runs each command with `--plain --no-telemetry`,
+    uninstalls if a step fails after setup, and checks through `sudo -n` that
+    every footprint path, the `fcjail` user and the nftables table have gone.
+    Run it after `sudo -v` in the same terminal. **Found while writing it:**
+    `setup --yes` refused at the first root step whenever stdout wasn't a
+    terminal, even with passwordless sudo or a cached login, so unattended mode
+    never worked from a script; the plain login now checks with the tool's
+    no-prompt flag first (`system.LoginFresh`, fixed test-first).
 
 - [ ] Manual sudo-handover checklist (`docs/manual-tests.md`), worked through
       and ticked.
