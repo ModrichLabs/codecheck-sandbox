@@ -37,10 +37,10 @@ _Updated 2026-12-05._
 - **In progress:** M14, docs, on `feat/docs`, stacked on `feat/commands` (rebase
   onto `origin/main` once #17 merges). Done: the `environment_profile` event,
   the review, probe, setup-phase and `launch_refused` events (with cc-launch's
-  per-check exit codes 9-12), the weekly pins workflow, and every `docs/usage/`
-  page, and `docs/architecture.md` (plus a fix: uninstall now removes the
-  proxy's deny log). Next: the README and changelog, then the private deployment
-  plan.
+  per-check exit codes 9-12), the weekly pins workflow, every `docs/usage/`
+  page, `docs/architecture.md` (plus a fix: uninstall now removes the proxy's
+  deny log), the README and the changelog. Next: the private deployment plan,
+  then the review and the pull request.
 - **M12 notes:** `/code-review medium` found 10 issues; 9 fixed test-first (a
   short terminal crashed on the 15-step host phase; a network failure in the key
   check stuck; Ctrl+C did nothing on the consent screen; the keep-alive outlived
@@ -1587,8 +1587,13 @@ Breakdown (2026-11-21; nothing installed Firecracker and the jailer yet, and
     `systemctl clean --what=logs` (fixed test-first). Also documented that even
     `--purge` keeps `~/.config` and `~/.local/state`. The Mermaid CLI couldn't
     run here, so the diagrams get their first render on GitHub.
-- [ ] `README.md`: final quick start and limits (Linux with KVM, x86_64, one VM
+- [x] `README.md`: final quick start and limits (Linux with KVM, x86_64, one VM
       at a time). Fill in `CHANGELOG.md` `[Unreleased]`.
+  - _Done:_ The status banner now says every command works but nothing has run
+    end to end on a real host yet (M15 changes that). The limits name the
+    60-minute review cap and the lock: a second run waits 2 seconds, then stops
+    with exit 3. **For M15:** once the integration run passes, soften the banner
+    and add release-binary install steps when a release exists.
 - [x] `.github/workflows/pins.yml`: a weekly scheduled check (plus manual
       `workflow_dispatch`) that every pinned download URL in `internal/pins`
       still answers, and that the guest kernel still matches its SHA-256. On a
