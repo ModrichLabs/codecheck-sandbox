@@ -2,7 +2,7 @@
 
 ## Where we are (resume here)
 
-_Updated 2026-12-05._
+_Updated 2026-12-07._
 
 - **Done:** M0 (spikes S1–S5 and the gate; all spec amendments approved) and M1
   (scaffold, command tree, licence, community files, documentation skeleton).
@@ -34,9 +34,8 @@ _Updated 2026-12-05._
   reports went out under `DO_NOT_TRACK`; `listeningPorts` missed `*%iface` and
   IPv4-mapped addresses; and some comments broke E-Prime. Untested until M15: a
   real interactive setup, review and uninstall, and doas or run0 hosts.
-- **In review:** M14, docs, PR #18 on `feat/docs`, rebased onto `main` after #17
-  merged. Done: the `environment_profile` event, the review, probe, setup-phase
-  and `launch_refused` events (with cc-launch's per-check exit codes 9-12), the
+- **Merged 2026-12-07:** M14, docs, PR #18 from `feat/docs`. Done: the
+  `environment_profile` event, the review, probe, setup-phase and `launch_refused` events (with cc-launch's per-check exit codes 9-12), the
   weekly pins workflow, every `docs/usage/` page, `docs/architecture.md` (plus a
   fix: uninstall now removes the proxy's deny log), the README, the changelog
   and the private deployment plan note. `/code-review medium` (over
@@ -49,7 +48,8 @@ _Updated 2026-12-05._
   command; `doctor --bundle` sends one event, as documented), and making
   `systemctl clean` failures non-fatal on uninstall (a half-removed unit already
   fails `disable --now`, and a log left behind should stay an error).
-- **In progress:** M15 on `feat/integration`, stacked on `feat/docs`. Written:
+- **In progress:** M15 on `feat/integration`, rebased onto `main` after #18
+  merged. Written:
   the integration test, and a fix for unattended setup without a terminal.
   **Waiting on the maintainer:** running the integration test (root, the API
   key, about US$1-5), the manual handover checklist, and the pilot (budget
