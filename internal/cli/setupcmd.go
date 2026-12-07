@@ -145,11 +145,7 @@ func newSetupHost(env Env, _ Options) (*SetupHost, error) {
 		},
 		Steps: setup.Steps,
 		LoadManifest: func() (*step.Manifest, error) {
-			m, err := step.LoadManifest(system.OSFS{}, step.ManifestPath)
-			if errors.Is(err, fs.ErrNotExist) {
-				return nil, nil
-			}
-			return m, err
+			return loadManifestIfAny(system.OSFS{}, step.ManifestPath)
 		},
 		SaveManifest: func(ctx context.Context, m *step.Manifest) error { return m.Save(ctx, priv, step.ManifestPath) },
 		Lock: func(ctx context.Context) (func(), error) {
@@ -401,6 +397,16 @@ func runEngine(ctx context.Context, env Env, opts *Options, host *SetupHost, ste
 }
 
 // saveManifest adds the items this run created to the installed manifest.
+// loadManifestIfAny reads the manifest, and returns nil when none exists:
+// the first install has none yet, and uninstall then scans the footprint.
+func loadManifestIfAny(fsys system.FS, path string) (*step.Manifest, error) {
+	m, err := step.LoadManifest(fsys, path)
+	if errors.Is(err, step.ErrNoManifest) || errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	return m, err
+}
+
 func saveManifest(ctx context.Context, host *SetupHost, created []step.Item) error {
 	m, err := host.LoadManifest()
 	if err != nil {

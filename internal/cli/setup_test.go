@@ -284,3 +284,18 @@ func TestFootprintLockReportsAFailedRetake(t *testing.T) {
 	}
 	l.Release()
 }
+
+// A host without a manifest gives setup a nil one to start from, and gives
+// uninstall its footprint-scan fallback; neither may see an error.
+func TestLoadManifestIfAnyTreatsAMissingFileAsNone(t *testing.T) {
+	m, err := loadManifestIfAny(system.NewMemFS(), step.ManifestPath)
+	if err != nil || m != nil {
+		t.Errorf("a missing manifest gave %v, %v; want nil, nil", m, err)
+	}
+	fsys := system.NewMemFS()
+	_ = fsys.MkdirAll("/var/lib/codecheck-sandbox", 0o755)
+	_ = fsys.WriteFile(step.ManifestPath, []byte("{not json"), 0o644)
+	if _, err := loadManifestIfAny(fsys, step.ManifestPath); err == nil {
+		t.Error("a corrupt manifest passed as if none existed")
+	}
+}
