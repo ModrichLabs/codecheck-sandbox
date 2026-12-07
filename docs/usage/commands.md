@@ -112,4 +112,5 @@ a report can quote the code under review.
 
 `review` exits 0 only when the review ends cleanly. It exits 1, after writing
 the report, when the review stopped at its budget, read like a refusal, hit an
-error or never finished, so scripts can tell.
+error or never finished (a review that started no sub-agents counts as
+unfinished), so scripts can tell.

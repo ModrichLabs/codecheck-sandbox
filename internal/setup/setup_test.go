@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -39,6 +40,20 @@ func (nopLauncher) Build(context.Context, launch.RunID) error {
 }
 func (nopLauncher) Clean(context.Context, launch.RunID) error { return nil }
 
+// tempPaths puts every guest file and folder under dir, so a step's checks
+// find nothing, whatever the machine running the tests has installed.
+func tempPaths(dir string) launch.Paths {
+	state, bin := filepath.Join(dir, "state"), filepath.Join(dir, "bin")
+	return launch.Paths{
+		StateDir: state, RunsDir: filepath.Join(state, "runs"),
+		ImagesSum: filepath.Join(state, "images.sha256"), Kernel: filepath.Join(state, "vmlinux"),
+		RootDisk: filepath.Join(state, "rootfs.ext4"), RulesHash: filepath.Join(state, "rules.sha256"),
+		BinDir: bin, Jailer: filepath.Join(bin, "jailer"), Firecracker: filepath.Join(bin, "firecracker"),
+		JailerBase: filepath.Join(dir, "jailer"), LockPath: filepath.Join(dir, "lock"),
+		CgroupRoot: filepath.Join(dir, "cgroup"), DenyLog: filepath.Join(dir, "proxy.jsonl"),
+	}
+}
+
 // bareHost builds Deps for an x86_64 Arch host with nothing installed.
 func bareHost(t *testing.T) (Deps, *recorder) {
 	t.Helper()
@@ -62,6 +77,7 @@ func bareHost(t *testing.T) (Deps, *recorder) {
 		FS:         fsys,
 		Look:       notFound,
 		GuestInit:  "/opt/codecheck-sandbox/cc-guestinit",
+		Paths:      tempPaths(t.TempDir()),
 		Cache:      t.TempDir(),
 		Launcher:   nopLauncher{},
 		Now:        time.Now,

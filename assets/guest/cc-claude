@@ -85,12 +85,16 @@ export GIT_CONFIG_COUNT=1
 export GIT_CONFIG_KEY_0=safe.directory
 export GIT_CONFIG_VALUE_0=$src
 
+# --restricted confines the file tools to the working folder and --add-dir
+# folders; the skill reads its own references from the plugin folder, so that
+# folder (read-only, part of the image) joins the list.
 cd "$src"
 exec /usr/local/bin/claude -p "$prompt" \
 	--restricted \
 	--strict-mcp-config \
 	--tools Read,Grep,Glob,Agent,Skill \
 	--allowedTools Read,Grep,Glob,Agent,Skill \
+	--add-dir /opt/codecheck/plugin \
 	--plugin-dir /opt/codecheck/plugin \
 	--permission-mode dontAsk \
 	--max-budget-usd "$budget" \
