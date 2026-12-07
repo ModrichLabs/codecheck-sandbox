@@ -9,8 +9,10 @@
 // Exit codes: 0 done (the job's own status sits in result/exit-code); 1
 // another failure; 2 usage; 3 another run holds the lock; 4 a check refused
 // the run; 5 the VM failed to start; 6 the VM ran past its time limit; 7 the
-// results could not be copied; 8 the environment is wrong (not root, no jail
-// user); 130 interrupted.
+// results could not be copied; 8 the environment lacks something (not root,
+// no jail user); 9-12 a named check refused the run (9 the image hashes, 10
+// the firewall rules, 11 the proxy's listener, 12 the run's disks); 130
+// interrupted.
 package main
 
 import (
@@ -42,6 +44,11 @@ const (
 	ExitResults     = launch.ExitResults
 	ExitEnvironment = launch.ExitEnvironment
 	ExitInterrupted = launch.ExitInterrupted
+
+	ExitRefusedImages   = launch.ExitRefusedImages
+	ExitRefusedRules    = launch.ExitRefusedRules
+	ExitRefusedProxy    = launch.ExitRefusedProxy
+	ExitRefusedRunDisks = launch.ExitRefusedRunDisks
 )
 
 const usage = "usage: cc-launch <run-id> | cc-launch build <run-id> | cc-launch clean <run-id>"
@@ -107,7 +114,7 @@ func exitCode(err error) int {
 	case errors.Is(err, step.ErrBusy):
 		return ExitBusy
 	case errors.As(err, &check):
-		return ExitRefused
+		return launch.RefusalExit(check.Check)
 	case errors.As(err, &boot):
 		return ExitBoot
 	case errors.Is(err, launch.ErrTimeout):

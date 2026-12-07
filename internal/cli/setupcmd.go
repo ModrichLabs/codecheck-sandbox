@@ -18,6 +18,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/spf13/cobra"
+	"golang.org/x/sys/unix"
 
 	"github.com/ModrichLabs/codecheck-sandbox/internal/buildinfo"
 	"github.com/ModrichLabs/codecheck-sandbox/internal/config"
@@ -58,6 +59,16 @@ type SetupHost struct {
 	// exists but won't open (a root-only folder) counts as present.
 	Exists     func(path string) bool
 	UserExists func(name string) bool
+	// Profile describes the host for telemetry's environment_profile; nil
+	// records none.
+	Profile func() telemetry.EnvironmentProfile
+}
+
+// recordProfile adds the environment profile to the command's telemetry.
+func recordProfile(ctx context.Context, host *SetupHost) {
+	if host.Profile != nil {
+		recordEvent(ctx, host.Profile())
+	}
 }
 
 // lockWait bounds how long setup waits for a running review to finish.
@@ -130,6 +141,17 @@ func newSetupHost(env Env, _ Options) (*SetupHost, error) {
 		UserExists: func(name string) bool {
 			_, err := user.Lookup(name)
 			return err == nil
+		},
+		Profile: func() telemetry.EnvironmentProfile {
+			in := platform.ProfileInputs{Family: string(family), PrivilegeTool: string(tool.Kind)}
+			if rel, err := distro.Detect(system.OSFS{}); err == nil {
+				in.VersionID = rel.VersionID
+			}
+			var u unix.Utsname
+			if unix.Uname(&u) == nil {
+				in.Kernel = unix.ByteSliceToString(u.Release[:])
+			}
+			return platform.Profile(platform.DefaultEnv(), in)
 		},
 	}, nil
 }
@@ -246,6 +268,22 @@ func runSetup(cmd *cobra.Command, env Env, opts *Options, flags setupFlags) erro
 	if err != nil {
 		return err
 	}
+	recordProfile(ctx, host)
+
+	// setup_phase_reached: the phase of the last step that finished, then
+	// verify and summary as the run gets there.
+	phaseOf := map[string]step.Phase{}
+	for _, s := range steps {
+		phaseOf[s.ID()] = s.Phase()
+	}
+	var reached telemetry.Phase
+	if !opts.DryRun {
+		defer func() {
+			if reached != "" {
+				recordEvent(ctx, telemetry.SetupPhaseReached{Phase: reached})
+			}
+		}()
+	}
 
 	unlock, err := host.Lock(ctx)
 	if err != nil {
@@ -255,6 +293,7 @@ func runSetup(cmd *cobra.Command, env Env, opts *Options, flags setupFlags) erro
 
 	runOpts := step.Options{DryRun: opts.DryRun, AssumeYes: opts.Yes,
 		OnStepFinished: func(r step.StepResult) {
+			reached = telemetry.Phase(phaseOf[r.ID])
 			if r.Err != nil {
 				logFrom(ctx).Error("step finished", "step", r.ID, "outcome", string(r.Outcome), "err", r.Err.Error())
 			} else {
@@ -274,7 +313,12 @@ func runSetup(cmd *cobra.Command, env Env, opts *Options, flags setupFlags) erro
 		return runErr
 	}
 	fmt.Fprintln(out, "Setup finished. Running the selftest…")
-	return verifySandbox(cmd, env, opts)
+	reached = telemetry.Phase(step.PhaseVerify)
+	if err := verifySandbox(cmd, env, opts); err != nil {
+		return err
+	}
+	reached = "summary"
+	return nil
 }
 
 // runEngine runs the steps on the full-screen interface, or as plain lines.
@@ -288,7 +332,12 @@ func runEngine(ctx context.Context, env Env, opts *Options, host *SetupHost, ste
 			Title: "CodeCheck Sandbox setup", Theme: theme.New(lipgloss.HasDarkBackground(os.Stdin, os.Stdout)),
 			Sidebar: setup.Sidebar(), Steps: setup.Info(steps), Run: run, Handover: host.Handover,
 		})
-		if _, err := tea.NewProgram(app, tea.WithContext(ctx)).Run(); err != nil {
+		_, err := tea.NewProgram(app, tea.WithContext(ctx)).Run()
+		// A quit returns before the engine stops; its callbacks record the
+		// manifest items and the phase reached, which the caller reads next.
+		app.Stop()
+		app.Wait()
+		if err != nil {
 			return err
 		}
 		return app.Err()
@@ -344,6 +393,7 @@ func verifySandbox(cmd *cobra.Command, env Env, opts *Options) error {
 	if p == nil {
 		p = &review.Probes{}
 	}
+	recordProbes(cmd.Context(), p)
 	fmt.Fprintf(cmd.OutOrStdout(), "Selftest: %d passed, %d failed\n", p.Passed, p.Failed)
 	if res.Summary.Outcome != review.OutcomeOK {
 		return &ErrOutcome{Outcome: res.Summary.Outcome, ReportDir: res.ReportDir}

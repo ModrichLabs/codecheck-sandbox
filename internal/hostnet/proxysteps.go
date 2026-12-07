@@ -348,6 +348,9 @@ func (d Deps) proxyService() step.Step {
 			for _, it := range items {
 				if it.Kind == step.KindUnit {
 					errs = append(errs, d.run(ctx, root("systemctl", "disable", "--now", it.Name)))
+					// The deny log sits in the unit's LogsDirectory under
+					// /var/log/private, which outlives the unit file.
+					errs = append(errs, d.run(ctx, root("systemctl", "clean", "--what=logs", it.Name)))
 				}
 			}
 			errs = append(errs, d.undoFiles(ctx, items), d.run(ctx, root("systemctl", "daemon-reload")))

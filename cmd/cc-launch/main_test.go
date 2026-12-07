@@ -85,7 +85,11 @@ func TestExitCodes(t *testing.T) {
 	}{
 		{nil, ExitOK},
 		{fmt.Errorf("lock: %w", step.ErrBusy), ExitBusy},
-		{&launch.CheckError{Check: launch.CheckRules, Err: errors.New("x")}, ExitRefused},
+		{&launch.CheckError{Check: launch.CheckBinaries, Err: errors.New("x")}, ExitRefused},
+		{&launch.CheckError{Check: launch.CheckImages, Err: errors.New("x")}, ExitRefusedImages},
+		{&launch.CheckError{Check: launch.CheckRules, Err: errors.New("x")}, ExitRefusedRules},
+		{&launch.CheckError{Check: launch.CheckProxy, Err: errors.New("x")}, ExitRefusedProxy},
+		{fmt.Errorf("stage: %w", &launch.CheckError{Check: launch.CheckRunDisks, Err: errors.New("x")}), ExitRefusedRunDisks},
 		{&launch.BootError{Err: errors.New("x")}, ExitBoot},
 		{launch.ErrTimeout, ExitTimeout},
 		{errors.Join(launch.ErrTimeout, launch.ErrStuck), ExitTimeout},

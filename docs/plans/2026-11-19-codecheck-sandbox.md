@@ -2,7 +2,7 @@
 
 ## Where we are (resume here)
 
-_Updated 2026-11-22._
+_Updated 2026-12-05._
 
 - **Done:** M0 (spikes S1–S5 and the gate; all spec amendments approved) and M1
   (scaffold, command tree, licence, community files, documentation skeleton).
@@ -16,25 +16,39 @@ _Updated 2026-11-22._
   pipeline (#14), the README mascot (#15) and M12 interface (#16), into `main`.
   Spec amendment 9 (2026-11-21): the host precomputes diff-mode changes, so
   Claude gets no Bash at all.
-- **In progress:** M13, commands, on `feat/commands`: every task done
-  (`config.toml`, `telemetry`, `review` with `--cwe` and `--prompt`, `selftest`,
-  `canary`, `setup` with the components step and `--kernel`, `doctor` and
-  `--bundle`, `rebuild`, `uninstall` with its footprint scan, and the log in
-  every command). `/code-review medium` found 10 issues, all fixed test-first:
-  `uninstall --purge` ran `RemoveAll` on the reports folder, which `~` or
-  `/home` could name (now the reports folder must sit inside the home, and the
-  purge removes only folders holding a `summary.json`); doas and run0 prompted
-  for the password under the running review screen (now `Sandbox.Login` runs
-  before any screen); the selftest silently dropped ports, even `--port` ones,
-  past 15 (now the user's come first, with a warning for any listening port left
-  out); setup's closing selftest skipped the listening ports; the sudoers
-  account came from `$USER` (now `user.Current`); the canary accepted CWE-893
-  for CWE-89 (now a word boundary); the bundle listed sizes from before
+- **Merged 2026-12-05:** M13, commands, PR #17 from `feat/commands`: every task
+  done (`config.toml`, `telemetry`, `review` with `--cwe` and `--prompt`,
+  `selftest`, `canary`, `setup` with the components step and `--kernel`,
+  `doctor` and `--bundle`, `rebuild`, `uninstall` with its footprint scan, and
+  the log in every command). `/code-review medium` found 10 issues, all fixed
+  test-first: `uninstall --purge` ran `RemoveAll` on the reports folder, which
+  `~` or `/home` could name (now the reports folder must sit inside the home,
+  and the purge removes only folders holding a `summary.json`); doas and run0
+  prompted for the password under the running review screen (now `Sandbox.Login`
+  runs before any screen); the selftest silently dropped ports, even `--port`
+  ones, past 15 (now the user's come first, with a warning for any listening
+  port left out); setup's closing selftest skipped the listening ports; the
+  sudoers account came from `$USER` (now `user.Current`); the canary accepted
+  CWE-893 for CWE-89 (now a word boundary); the bundle listed sizes from before
   redaction and ignored `--out` without `--bundle`; `telemetry on` claimed
   reports went out under `DO_NOT_TRACK`; `listeningPorts` missed `*%iface` and
-  IPv4-mapped addresses; and some comments broke E-Prime. Next: the pull
-  request, then M14 (docs). Untested until M15: a real interactive setup, review
-  and uninstall, and doas or run0 hosts.
+  IPv4-mapped addresses; and some comments broke E-Prime. Untested until M15: a
+  real interactive setup, review and uninstall, and doas or run0 hosts.
+- **In review:** M14, docs, PR #18 on `feat/docs`, rebased onto `main` after #17
+  merged. Done: the `environment_profile` event, the review, probe, setup-phase
+  and `launch_refused` events (with cc-launch's per-check exit codes 9-12), the
+  weekly pins workflow, every `docs/usage/` page, `docs/architecture.md` (plus a
+  fix: uninstall now removes the proxy's deny log), the README, the changelog
+  and the private deployment plan note. `/code-review medium` (over
+  `feat/commands...HEAD`) found 5 issues: 3 fixed test-first (every failed
+  selftest probe went out as "other", since cc-selftest's ids never matched
+  telemetry's list, and the test used made-up ids; quitting setup's screen left
+  the engine writing the phase reached and the manifest items while setup read
+  them, now `tui.App.Wait`; the pins check called GitHub's API without the job's
+  token). Rejected 2: "a `bundle` command sends `environment_profile`" (no such
+  command; `doctor --bundle` sends one event, as documented), and making
+  `systemctl clean` failures non-fatal on uninstall (a half-removed unit already
+  fails `disable --now`, and a log left behind should stay an error). Next: M15.
 - **M12 notes:** `/code-review medium` found 10 issues; 9 fixed test-first (a
   short terminal crashed on the 15-step host phase; a network failure in the key
   check stuck; Ctrl+C did nothing on the consent screen; the keep-alive outlived
@@ -1551,25 +1565,66 @@ Breakdown (2026-11-21; nothing installed Firecracker and the jailer yet, and
 
 ## M14. Docs
 
-- [ ] Complete every `docs/usage/` page against the built tool: requirements,
+- [x] Complete every `docs/usage/` page against the built tool: requirements,
       install (`go install ./cmd/...`, then `codecheck-sandbox setup`), the
       setup walkthrough with screenshots or captured screens, each command and
       flag, unattended mode, troubleshooting by failing step, privacy and
       telemetry (the exact event list), and uninstall. Remove every "planned"
       marker or keep it only for deferred items.
-- [ ] Complete `docs/architecture.md`: diagrams of the host footprint, the boot
+  - _Done:_ Each page checked against the code. The setup page embeds the
+    confirm screen from `internal/tui/testdata/confirm.golden` as a captured
+    screen (text, so it needs no image upkeep; refresh it if the golden file
+    changes). The privacy page lists all eight events with every property and
+    its allowed values; `canary` sends no `review_finished`, so the page says
+    "once per `review`". Only the release-binaries "Planned" note stays. **Found
+    while writing it:** nothing sent `launch_refused`, and cc-launch's single
+    refusal code 4 hid which check refused. **Decided 2026-12-05 (the maintainer
+    chose option A):** cc-launch now exits 9 (image hashes), 10 (firewall
+    rules), 11 (proxy listener) or 12 (run disks), keeping 4 for the binaries
+    check; the CLI's command wrapper maps those and 3 (lock) to the event's
+    reason, with 4 sent as "other". The troubleshooting table lists the new
+    codes.
+- [x] Complete `docs/architecture.md`: diagrams of the host footprint, the boot
       and review flow, and trust boundaries; check each claim against the code.
-- [ ] `README.md`: final quick start and limits (Linux with KVM, x86_64, one VM
+  - _Done:_ Added Mermaid diagrams of the host footprint (by owner, from the
+    manifest allowlist and `launch.DefaultPaths`) and the trust boundaries; the
+    review sequence now lists all six pre-boot checks, and the privilege text
+    covers doas and run0. **Found while checking:** uninstall left the proxy's
+    deny log in `/var/log/private/codecheck-sandbox` (the unit's
+    `LogsDirectory`); the proxy step's undo now runs
+    `systemctl clean --what=logs` (fixed test-first). Also documented that even
+    `--purge` keeps `~/.config` and `~/.local/state`. The Mermaid CLI couldn't
+    run here, so the diagrams get their first render on GitHub.
+- [x] `README.md`: final quick start and limits (Linux with KVM, x86_64, one VM
       at a time). Fill in `CHANGELOG.md` `[Unreleased]`.
-- [ ] `.github/workflows/pins.yml`: a weekly scheduled check (plus manual
+  - _Done:_ The status banner now says every command works but nothing has run
+    end to end on a real host yet (M15 changes that). The limits name the
+    60-minute review cap and the lock: a second run waits 2 seconds, then stops
+    with exit 3. **For M15:** once the integration run passes, soften the banner
+    and add release-binary install steps when a release exists.
+- [x] `.github/workflows/pins.yml`: a weekly scheduled check (plus manual
       `workflow_dispatch`) that every pinned download URL in `internal/pins`
       still answers, and that the guest kernel still matches its SHA-256. On a
       failure it opens or updates one issue, so a vanished upstream kernel shows
       up before a user's setup does. Third-party actions pinned by commit hash;
       the job gets `issues: write` and nothing more.
-- [ ] Update the maintainer's private deployment plan document: a note at the
+  - _Done:_ The check lives in `internal/pins/live_test.go` behind a `pincheck`
+    build tag, so the normal suite stays offline. It asks each pinned URL for
+    its first byte (some hosts refuse HEAD), checks the CodeCheck commit through
+    GitHub's API, and downloads the kernel to compare its SHA-256. Run here, it
+    passed against the live hosts. The workflow runs it on Mondays at 03:17 UTC
+    and on demand, with `actions/checkout` v7.0.1 and `actions/setup-go` v7.0.0
+    pinned by hash. On a failure it comments on the open "Pinned download check
+    failed" issue, or opens one, quoting the failing lines and pointing at
+    `setup --kernel`. **Permissions:** the workflow starts from none, and the
+    job gets `issues: write` plus `contents: read`, which checkout needs.
+    actionlint (with ShellCheck) passes.
+- [x] Update the maintainer's private deployment plan document: a note at the
       top that the CLI now automates it, plus the proxy and key-injection
       change. (The maintainer has the link.)
+  - _Done:_ A dated note under the byline (2026-12-05) says the CLI automates
+    Phases 2-5, then names the two departures: the key-injecting proxy in place
+    of the Squid allowlist, and no shell for Claude and no Docker build.
 
 ## M15. Integration and finish
 

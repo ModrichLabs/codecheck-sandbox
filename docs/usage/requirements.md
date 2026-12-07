@@ -25,8 +25,8 @@ and kernel keep some for themselves, so the memory check accepts 7.5 GiB and up.
 Setup installs these through your distribution's package manager when missing:
 `nftables`, `e2fsprogs`, `squashfs-tools`, `git`, `iproute2` and `gnupg`. It
 knows the package names for Arch, Debian and Ubuntu, Fedora and RHEL, and
-openSUSE. On other distributions it lists the packages and waits while you
-install them.
+openSUSE. On other distributions it stops and lists the packages; install them,
+then run setup again.
 
 On Arch and its derivatives, run `pacman -Syu` first if you haven't upgraded
 lately. Setup installs from the package lists you already have and never
@@ -37,8 +37,9 @@ upgrades your whole system for you, so stale lists can make a download fail.
 - **firewalld or ufw:** setup adds one allowance for the proxy port on the
   sandbox's tap device.
 - **NetworkManager:** setup tells it to leave the sandbox's tap devices alone.
-- **Docker:** setup works next to it, but warns you that membership of the
-  `docker` group amounts to root access.
+- **Docker:** setup works next to it, and the selftest probes the ports Docker
+  publishes. Bear in mind that membership of the `docker` group amounts to root
+  access on the host.
 - **SELinux or AppArmor:** setup detects the mode and applies labels where
   needed.
 

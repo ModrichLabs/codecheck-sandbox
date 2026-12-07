@@ -59,6 +59,7 @@ func doctorRows(ctx context.Context, env Env, opts *Options) ([]tui.DoctorRow, e
 	if err != nil {
 		return nil, err
 	}
+	recordProfile(ctx, host)
 	elevated := false
 	var rows []tui.DoctorRow
 	for _, s := range steps {

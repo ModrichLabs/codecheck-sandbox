@@ -56,6 +56,8 @@ func TestClientExplainsExitCodes(t *testing.T) {
 	for code, want := range map[int]string{
 		ExitBusy: "another sandbox run", ExitRefused: "check", ExitTimeout: "time limit",
 		ExitEnvironment: "setup", ExitBoot: "start", ExitResults: "results",
+		ExitRefusedImages: "image", ExitRefusedRules: "firewall rules", ExitRefusedProxy: "proxy",
+		ExitRefusedRunDisks: "run's disks",
 	} {
 		f := &fakeStreamer{code: code}
 		err := Client{Priv: f, Console: io.Discard}.Run(context.Background(), id)
