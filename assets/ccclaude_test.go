@@ -80,9 +80,12 @@ func TestCCClaudeFullReview(t *testing.T) {
 		t.Fatalf("args start %q, want -p and the prompt", args[:min(2, len(args))])
 	}
 	for flag, want := range map[string]string{
-		"--tools":           "Read,Grep,Glob,Agent,Skill",
-		"--allowedTools":    "Read,Grep,Glob,Agent,Skill",
-		"--plugin-dir":      "/opt/codecheck/plugin",
+		"--tools":        "Read,Grep,Glob,Agent,Skill",
+		"--allowedTools": "Read,Grep,Glob,Agent,Skill",
+		"--plugin-dir":   "/opt/codecheck/plugin",
+		// --restricted confines the file tools to the working folder; the
+		// skill reads its own references from the plugin folder.
+		"--add-dir":         "/opt/codecheck/plugin",
 		"--permission-mode": "dontAsk",
 		"--max-budget-usd":  "25",
 		"--output-format":   "stream-json",
