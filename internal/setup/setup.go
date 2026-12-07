@@ -37,6 +37,10 @@ type Deps struct {
 	APIKey func() (string, error)
 	// GuestInit names the static cc-guestinit shipped beside the CLI.
 	GuestInit string
+	// Paths names the guest files and folders; the zero value means
+	// launch.DefaultPaths(), the footprint on a real host. Tests point it
+	// elsewhere so they never read the machine's own install.
+	Paths launch.Paths
 	// Cache holds downloads and build files, ~/.cache/codecheck-sandbox/build.
 	Cache string
 	// CodeCheckCommit names the plugin commit to build; empty means the pin.
@@ -72,7 +76,10 @@ func Steps(d Deps) ([]step.Step, error) {
 	}
 	steps = append(steps, host...)
 
-	paths := launch.DefaultPaths()
+	paths := d.Paths
+	if paths == (launch.Paths{}) {
+		paths = launch.DefaultPaths()
+	}
 	sources := guest.DefaultSources(d.Downloader, system.ExecRunner{}, d.Cache, d.CodeCheckCommit)
 	sources.KernelFile = d.KernelFile
 	builder := &guest.Builder{
