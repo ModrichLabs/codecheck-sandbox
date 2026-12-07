@@ -41,7 +41,7 @@ type Deps struct {
 	// Build makes and installs the guest image (Builder.Build).
 	Build func(ctx context.Context) (Stamp, error)
 	// WithoutLock runs fn with the footprint lock handed back: the build
-	// starts cc-launch, which takes that lock itself. Nil runs fn as it is.
+	// starts cc-launch, which takes that lock itself. A nil hook just calls fn.
 	WithoutLock func(ctx context.Context, fn func() error) error
 }
 

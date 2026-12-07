@@ -355,6 +355,7 @@ func runSetup(cmd *cobra.Command, env Env, opts *Options, flags setupFlags) erro
 			runErr = errors.Join(runErr, fmt.Errorf("recording what setup installed: %w", err))
 		}
 	}
+	lock.Release() // the selftest's cc-launch takes the lock itself
 	if runErr != nil || opts.DryRun {
 		return runErr
 	}

@@ -55,7 +55,7 @@ type Deps struct {
 	Record func(step.Item)
 	Now    func() time.Time
 	// WithoutLock runs fn with the footprint lock handed back, for the guest
-	// build that starts cc-launch; nil runs fn as it is.
+	// build that starts cc-launch; a nil hook just calls fn.
 	WithoutLock func(ctx context.Context, fn func() error) error
 }
 

@@ -173,6 +173,21 @@ func TestSetupRunsThenVerifies(t *testing.T) {
 	}
 }
 
+// The selftest boots a VM through cc-launch, which takes the footprint lock
+// itself, so setup must let go of the lock before it starts.
+func TestSetupReleasesTheLockBeforeTheSelftest(t *testing.T) {
+	f := &fakeSetup{steps: []scriptStep{{id: "host-rules", phase: step.PhaseHost}}}
+	sb := passingSelftest()
+	released := false
+	sb.onSelftest = func() { released = f.unlocked }
+	if out, err := runIn(t, setupEnv(f, sb), "setup", "--yes"); err != nil {
+		t.Fatalf("setup --yes: %v\n%s", err, out)
+	}
+	if !released {
+		t.Error("the selftest started with setup still holding the footprint lock")
+	}
+}
+
 // What got created before a failure still reaches the manifest, so
 // uninstall can remove it.
 func TestSetupSavesTheManifestEvenWhenAStepFails(t *testing.T) {
