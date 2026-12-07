@@ -76,6 +76,8 @@ func TestLockStep(t *testing.T) {
 
 func TestSudoersStep(t *testing.T) {
 	r := newRig()
+	r.run.On("cat").Return(ok(1)) // the check finds no drop-in
+	r.run.On("cat").Return(ok(1)) // Apply finds none to replace
 	s := r.step(t, "host-sudoers")
 	if check(t, s).OK {
 		t.Fatal("passed without the drop-in")
@@ -95,23 +97,71 @@ func TestSudoersStep(t *testing.T) {
 		"# visudo -cf /etc/sudoers.d/codecheck-sandbox.new",
 		"# mv -f -T /etc/sudoers.d/codecheck-sandbox.new /etc/sudoers.d/codecheck-sandbox",
 	}
-	if !slices.Equal(got[2:], want) {
+	if !slices.Equal(got[4:], want) {
 		t.Errorf("commands = %v, want the write, then %v", got, want)
 	}
 	// The draft carries a dot, so sudo ignores it even if it stays behind.
-	if c := r.run.Calls()[0]; !strings.Contains(strings.Join(c.Args, " "), "/etc/sudoers.d/codecheck-sandbox.new") {
+	if c := r.run.Calls()[2]; !strings.Contains(strings.Join(c.Args, " "), "/etc/sudoers.d/codecheck-sandbox.new") {
 		t.Errorf("first write went to %v", c.Args)
 	}
 
 	r = newRig()
-	r.write(t, "/etc/sudoers.d/codecheck-sandbox", string(plan.Files[0].Content), 0o440)
+	r.run.On("cat").Return(system.Result{Stdout: plan.Files[0].Content})
 	if !check(t, r.step(t, "host-sudoers")).OK {
 		t.Error("a current drop-in failed")
 	}
 }
 
+// /etc/sudoers.d holds mode 0750 on most hosts, so the user cannot see inside
+// it: the step must read the drop-in as root.
+func TestSudoersStepReadsTheDropInAsRoot(t *testing.T) {
+	plan, _ := newRig().step(t, "host-sudoers").Plan(context.Background())
+	want := plan.Files[0].Content
+
+	r := newRig() // the user's filesystem shows nothing under /etc/sudoers.d
+	r.run.On("cat").Return(system.Result{Stdout: want})
+	if st := check(t, r.step(t, "host-sudoers")); !st.OK {
+		t.Errorf("a current drop-in, readable only as root, failed: %s", st.Detail)
+	}
+	if c := r.run.Calls()[0]; !c.Root || !slices.Equal(c.Args, []string{"--", "/etc/sudoers.d/codecheck-sandbox"}) {
+		t.Errorf("read = %+v, want cat as root", c)
+	}
+
+	r = newRig()
+	r.run.On("cat").Return(system.Result{Stdout: []byte("other\n")})
+	if check(t, r.step(t, "host-sudoers")).OK {
+		t.Error("a changed drop-in passed")
+	}
+
+	r = newRig()
+	r.run.On("cat").Return(ok(1))
+	if check(t, r.step(t, "host-sudoers")).OK {
+		t.Error("a missing drop-in passed")
+	}
+}
+
+func TestSudoersStepRecordsOnlyADropInItCreated(t *testing.T) {
+	for _, existing := range []bool{false, true} {
+		r := newRig()
+		if existing {
+			r.run.On("cat").Return(system.Result{Stdout: []byte("old\n")})
+		} else {
+			r.run.On("cat").Return(ok(1))
+		}
+		r.run.On("install").Return(ok(0))
+		r.run.On("dd").Return(ok(0))
+		r.run.On("visudo").Return(ok(0))
+		r.run.On("mv").Return(ok(0))
+		mustApply(t, r.step(t, "host-sudoers"))
+		if got := len(r.records) == 1; got == existing {
+			t.Errorf("existing=%v: records = %v", existing, r.records)
+		}
+	}
+}
+
 func TestSudoersStepDropsADraftVisudoRejects(t *testing.T) {
 	r := newRig()
+	r.run.On("cat").Return(ok(1))
 	r.run.On("install").Return(ok(0))
 	r.run.On("dd").Return(ok(0))
 	r.run.On("visudo").Return(system.Result{Code: 1, Stderr: []byte("parse error")})
