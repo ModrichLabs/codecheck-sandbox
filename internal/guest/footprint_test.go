@@ -43,7 +43,7 @@ func TestFootprintMatchesWhatTheStepsUndo(t *testing.T) {
 		}
 		perStep[it.ID] = append(perStep[it.ID], it)
 	}
-	for _, want := range []string{paths.Firecracker, paths.Jailer, paths.Kernel, paths.RootDisk, paths.ImagesSum, StampPath(paths)} {
+	for _, want := range []string{paths.Firecracker, paths.Jailer, paths.Kernel, paths.RootDisk, paths.ImagesSum, StampPath(paths), paths.RunsDir} {
 		found := false
 		for _, it := range items {
 			found = found || it.Path == want

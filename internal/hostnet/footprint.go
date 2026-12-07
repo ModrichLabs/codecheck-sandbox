@@ -36,6 +36,7 @@ func Footprint(c Config) []step.Item {
 		named(idTap, step.KindNetwork, c.Tap),
 		file(idProxyBinary, c.ProxyBinary),
 		dir(idProxyBinary, filepath.Dir(c.ProxyBinary)),
+		dir(idProxyBinary, filepath.Dir(filepath.Dir(c.ProxyBinary))),
 		file(idProxyCA, c.CAKeyPath),
 		file(idProxyCA, c.CACertPath),
 		dir(idProxyCA, filepath.Dir(c.CACertPath)),

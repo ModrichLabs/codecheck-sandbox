@@ -259,3 +259,41 @@ func TestStepsUndoRemovesOnlyRecordedFiles(t *testing.T) {
 		t.Errorf("undo ran %+v", c)
 	}
 }
+
+// cc-launch takes the footprint lock itself, so the build must run with the
+// lock that setup or rebuild holds handed back.
+func TestImageStepBuildsWithTheFootprintLockReleased(t *testing.T) {
+	r := newStepRig(t)
+	released, building := false, false
+	r.d.WithoutLock = func(_ context.Context, fn func() error) error {
+		released = true
+		err := fn()
+		released = false
+		return err
+	}
+	r.d.Build = func(context.Context) (Stamp, error) {
+		building = released
+		return Stamp{}, nil
+	}
+	_ = r.step(t, "guest-image").Apply(context.Background())
+	if !building {
+		t.Error("the build ran with the footprint lock still held")
+	}
+}
+
+// cc-launch makes the runs folder while it builds; a manifest that leaves it
+// out would leave /var/lib/codecheck-sandbox behind after uninstall.
+func TestImageStepRecordsTheRunsFolderABuildMade(t *testing.T) {
+	r := newStepRig(t)
+	r.d.Build = func(context.Context) (Stamp, error) {
+		os.MkdirAll(r.d.Paths.RunsDir, 0o755)
+		return Stamp{}, nil
+	}
+	_ = r.step(t, "guest-image").Apply(context.Background())
+	for _, it := range r.records {
+		if it.Kind == step.KindDir && it.Path == r.d.Paths.RunsDir {
+			return
+		}
+	}
+	t.Errorf("records = %+v, want the runs folder", r.records)
+}

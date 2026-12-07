@@ -53,6 +53,13 @@ func newRebuildCommand(env Env, opts *Options) *cobra.Command {
 			d := host.Deps
 			d.CodeCheckCommit = commit
 			d.Record = func(it step.Item) { mu.Lock(); created = append(created, it); mu.Unlock() }
+			var lock *footprintLock
+			d.WithoutLock = func(ctx context.Context, fn func() error) error {
+				if lock == nil {
+					return fn()
+				}
+				return lock.Without(ctx, fn)
+			}
 			all, err := host.Steps(d)
 			if err != nil {
 				return err
@@ -66,11 +73,11 @@ func newRebuildCommand(env Env, opts *Options) *cobra.Command {
 			if len(steps) == 0 {
 				return errors.New("rebuild: no guest image step")
 			}
-			unlock, err := host.Lock(ctx)
+			lock, err = newFootprintLock(ctx, host.Lock)
 			if err != nil {
 				return err
 			}
-			defer unlock()
+			defer lock.Release()
 			runErr := runEngine(ctx, env, opts, host, steps, step.Options{DryRun: opts.DryRun, AssumeYes: opts.Yes}, cmd.OutOrStdout())
 			if !opts.DryRun && len(created) > 0 {
 				if err := saveManifest(ctx, host, created); err != nil {

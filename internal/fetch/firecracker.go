@@ -22,6 +22,9 @@ type FirecrackerRelease struct {
 
 // Fetch writes both binaries (mode 0755), or neither.
 func (r FirecrackerRelease) Fetch(ctx context.Context, firecrackerDest, jailerDest string) error {
+	if err := os.MkdirAll(r.WorkDir, 0o755); err != nil {
+		return err
+	}
 	tgz := filepath.Join(r.WorkDir, path.Base(r.Pin.URL))
 	if err := r.Download(ctx, r.Pin.URL, r.Pin.SHA256, tgz); err != nil {
 		return err

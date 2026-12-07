@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"os/user"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -71,6 +72,43 @@ func recordProfile(ctx context.Context, host *SetupHost) {
 	}
 }
 
+// footprintLock holds the footprint lock for a whole run, and hands it back to
+// a step that starts cc-launch, which takes the same lock itself (flock
+// conflicts between separate opens, even from a parent and its child).
+type footprintLock struct {
+	take   func(context.Context) (func(), error)
+	unlock func()
+}
+
+func newFootprintLock(ctx context.Context, take func(context.Context) (func(), error)) (*footprintLock, error) {
+	unlock, err := take(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &footprintLock{take: take, unlock: unlock}, nil
+}
+
+// Without runs fn with the lock released, then takes it again; a lock that
+// cannot come back ends the run.
+func (l *footprintLock) Without(ctx context.Context, fn func() error) error {
+	l.Release()
+	err := fn()
+	unlock, lockErr := l.take(ctx)
+	if lockErr != nil {
+		return errors.Join(err, lockErr)
+	}
+	l.unlock = unlock
+	return err
+}
+
+// Release lets go of the lock; a second call does nothing.
+func (l *footprintLock) Release() {
+	if l.unlock != nil {
+		l.unlock()
+		l.unlock = nil
+	}
+}
+
 // lockWait bounds how long setup waits for a running review to finish.
 const lockWait = 5 * time.Second
 
@@ -108,11 +146,7 @@ func newSetupHost(env Env, _ Options) (*SetupHost, error) {
 		},
 		Steps: setup.Steps,
 		LoadManifest: func() (*step.Manifest, error) {
-			m, err := step.LoadManifest(system.OSFS{}, step.ManifestPath)
-			if errors.Is(err, fs.ErrNotExist) {
-				return nil, nil
-			}
-			return m, err
+			return loadManifestIfAny(system.OSFS{}, step.ManifestPath)
 		},
 		SaveManifest: func(ctx context.Context, m *step.Manifest) error { return m.Save(ctx, priv, step.ManifestPath) },
 		Lock: func(ctx context.Context) (func(), error) {
@@ -125,15 +159,9 @@ func newSetupHost(env Env, _ Options) (*SetupHost, error) {
 			}
 			return func() { l.Unlock() }, nil
 		},
-		Handover: tui.NewHandover(tool, system.ExecRunner{}),
-		Elevate:  plainLogin(env, tool),
-		RemoveManifest: func(ctx context.Context) error {
-			res, err := priv.Run(ctx, system.Cmd{Name: "rm", Args: []string{"-f", "--", step.ManifestPath}, Root: true})
-			if err == nil && res.Code != 0 {
-				err = fmt.Errorf("removing the manifest: %s", strings.TrimSpace(string(res.Stderr)))
-			}
-			return err
-		},
+		Handover:       tui.NewHandover(tool, system.ExecRunner{}),
+		Elevate:        plainLogin(env, tool, system.ExecRunner{}),
+		RemoveManifest: func(ctx context.Context) error { return removeManifest(ctx, priv) },
 		Exists: func(p string) bool {
 			_, err := os.Lstat(p)
 			return err == nil || errors.Is(err, fs.ErrPermission)
@@ -157,9 +185,15 @@ func newSetupHost(env Env, _ Options) (*SetupHost, error) {
 }
 
 // plainLogin runs the privilege tool's password prompt straight on the
-// terminal, for plain mode, then keeps the login fresh.
-func plainLogin(env Env, tool system.Tool) step.ElevateFunc {
+// terminal, for plain mode, then keeps the login fresh. A tool that needs no
+// password now (passwordless sudo, or a login cached with `sudo -v`) skips
+// the prompt, so unattended runs work without a terminal.
+func plainLogin(env Env, tool system.Tool, r system.Runner) step.ElevateFunc {
 	return func(ctx context.Context) error {
+		if system.LoginFresh(ctx, r, tool) {
+			system.StartKeepAlive(ctx, r, tool)
+			return nil
+		}
 		if !env.TTY {
 			return errors.New("root steps need a password prompt; run setup in a terminal")
 		}
@@ -168,7 +202,7 @@ func plainLogin(env Env, tool system.Tool) step.ElevateFunc {
 		if err := cmd.Run(); err != nil {
 			return fmt.Errorf("%w: %w", tui.ErrLoginFailed, err)
 		}
-		system.StartKeepAlive(ctx, system.ExecRunner{}, tool)
+		system.StartKeepAlive(ctx, r, tool)
 		return nil
 	}
 }
@@ -264,6 +298,13 @@ func runSetup(cmd *cobra.Command, env Env, opts *Options, flags setupFlags) erro
 		return key, nil
 	}
 	d.KernelFile, d.CodeCheckCommit = flags.kernel, cfg.CodeCheckCommit
+	var lock *footprintLock
+	d.WithoutLock = func(ctx context.Context, fn func() error) error {
+		if lock == nil {
+			return fn()
+		}
+		return lock.Without(ctx, fn)
+	}
 	steps, err := host.Steps(d)
 	if err != nil {
 		return err
@@ -285,11 +326,11 @@ func runSetup(cmd *cobra.Command, env Env, opts *Options, flags setupFlags) erro
 		}()
 	}
 
-	unlock, err := host.Lock(ctx)
+	lock, err = newFootprintLock(ctx, host.Lock)
 	if err != nil {
 		return err
 	}
-	defer unlock()
+	defer lock.Release()
 
 	runOpts := step.Options{DryRun: opts.DryRun, AssumeYes: opts.Yes,
 		OnStepFinished: func(r step.StepResult) {
@@ -309,6 +350,7 @@ func runSetup(cmd *cobra.Command, env Env, opts *Options, flags setupFlags) erro
 			runErr = errors.Join(runErr, fmt.Errorf("recording what setup installed: %w", err))
 		}
 	}
+	lock.Release() // the selftest's cc-launch takes the lock itself
 	if runErr != nil || opts.DryRun {
 		return runErr
 	}
@@ -348,6 +390,34 @@ func runEngine(ctx context.Context, env Env, opts *Options, host *SetupHost, ste
 	}
 	return tui.RunPlain(ctx, tui.PlainConfig{Out: out, In: in, AssumeYes: opts.Yes, Elevate: host.Elevate,
 		Steps: setup.Info(steps), Run: run})
+}
+
+// removeManifest deletes the manifest, then the state folder it sat in when
+// nothing else stays there: the manifest goes after every step, so the step
+// that owns the folder always found it non-empty.
+func removeManifest(ctx context.Context, r system.Runner) error {
+	res, err := r.Run(ctx, system.Cmd{Name: "rm", Args: []string{"-f", "--", step.ManifestPath}, Root: true})
+	if err != nil {
+		return err
+	}
+	if res.Code != 0 {
+		return fmt.Errorf("removing the manifest: %s", strings.TrimSpace(string(res.Stderr)))
+	}
+	res, err = r.Run(ctx, system.Cmd{Name: "rmdir", Args: []string{"--ignore-fail-on-non-empty", "--", path.Dir(step.ManifestPath)}, Root: true})
+	if err == nil && res.Code != 0 {
+		err = fmt.Errorf("removing the state folder: %s", strings.TrimSpace(string(res.Stderr)))
+	}
+	return err
+}
+
+// loadManifestIfAny reads the manifest, and returns nil when none exists:
+// the first install has none yet, and uninstall then scans the footprint.
+func loadManifestIfAny(fsys system.FS, path string) (*step.Manifest, error) {
+	m, err := step.LoadManifest(fsys, path)
+	if errors.Is(err, step.ErrNoManifest) || errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	return m, err
 }
 
 // saveManifest adds the items this run created to the installed manifest.

@@ -89,6 +89,11 @@ answers from flags or `~/.config/codecheck-sandbox/config.toml`. It stops if an
 answer goes missing. Telemetry stays off under `--yes` unless the config file
 turns it on.
 
+Without a terminal (a script or CI), root steps need a privilege tool that asks
+for no password: passwordless sudo, or a login you cached with `sudo -v` in the
+same terminal just before. Otherwise setup stops at the first root step and says
+why.
+
 `--dry-run` prints every planned command and file, and changes nothing. A few
 checks need root to read (such as ufw's rules), so even a dry run asks for your
 password once in a terminal.

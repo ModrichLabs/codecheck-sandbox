@@ -34,13 +34,7 @@ func StartKeepAlive(ctx context.Context, r Runner, tool Tool) <-chan error {
 // closes, empty, when ctx ends.
 func KeepAlive(ctx context.Context, r Runner, tool Tool, tick <-chan time.Time) <-chan error {
 	out := make(chan error, 1)
-	var args []string
-	switch tool.Kind {
-	case ToolSudo, ToolSudoRS:
-		args = []string{"-n", "-v"}
-	case ToolDoas:
-		args = []string{"-n", "true"}
-	}
+	args := refreshArgs(tool)
 	go func() {
 		defer close(out)
 		for {
@@ -63,6 +57,27 @@ func KeepAlive(ctx context.Context, r Runner, tool Tool, tick <-chan time.Time) 
 		}
 	}()
 	return out
+}
+
+// LoginFresh reports whether tool can run a root command now without asking
+// for a password: passwordless sudo, or a login still cached. It asks the
+// same way KeepAlive does; run0 keeps no login, so it never counts as fresh.
+func LoginFresh(ctx context.Context, r Runner, tool Tool) bool {
+	args := refreshArgs(tool)
+	if args == nil {
+		return false
+	}
+	return refresh(ctx, r, Cmd{Name: tool.Path, Args: args}) == nil
+}
+
+func refreshArgs(tool Tool) []string {
+	switch tool.Kind {
+	case ToolSudo, ToolSudoRS:
+		return []string{"-n", "-v"}
+	case ToolDoas:
+		return []string{"-n", "true"}
+	}
+	return nil
 }
 
 func refresh(ctx context.Context, r Runner, c Cmd) error {

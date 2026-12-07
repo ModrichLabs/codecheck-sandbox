@@ -40,6 +40,9 @@ type Deps struct {
 	FetchFirecracker func(ctx context.Context, firecrackerDest, jailerDest string) error
 	// Build makes and installs the guest image (Builder.Build).
 	Build func(ctx context.Context) (Stamp, error)
+	// WithoutLock runs fn with the footprint lock handed back: the build
+	// starts cc-launch, which takes that lock itself. A nil hook just calls fn.
+	WithoutLock func(ctx context.Context, fn func() error) error
 }
 
 // Steps returns the guest phase: the Firecracker binaries, then the image.
@@ -182,13 +185,24 @@ func (d Deps) image() step.Step {
 			for _, f := range files {
 				existed[f] = exists(f)
 			}
-			_, err := d.Build(ctx)
+			runsExisted := exists(d.Paths.RunsDir)
+			build := func() error { _, err := d.Build(ctx); return err }
+			var err error
+			if d.WithoutLock != nil {
+				err = d.WithoutLock(ctx, build)
+			} else {
+				err = build()
+			}
 			// Record what exists now even after a failure, so uninstall
 			// finds whatever a half-finished build left.
 			for _, f := range files {
 				if !existed[f] && exists(f) {
 					d.record(step.Item{ID: idImage, Kind: step.KindFile, Path: f, State: step.Created})
 				}
+			}
+			// cc-launch makes the runs folder while it builds.
+			if !runsExisted && exists(d.Paths.RunsDir) {
+				d.record(step.Item{ID: idImage, Kind: step.KindDir, Path: d.Paths.RunsDir, State: step.Created})
 			}
 			return err
 		},

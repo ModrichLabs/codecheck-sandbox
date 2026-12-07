@@ -173,6 +173,21 @@ func TestSetupRunsThenVerifies(t *testing.T) {
 	}
 }
 
+// The selftest boots a VM through cc-launch, which takes the footprint lock
+// itself, so setup must let go of the lock before it starts.
+func TestSetupReleasesTheLockBeforeTheSelftest(t *testing.T) {
+	f := &fakeSetup{steps: []scriptStep{{id: "host-rules", phase: step.PhaseHost}}}
+	sb := passingSelftest()
+	released := false
+	sb.onSelftest = func() { released = f.unlocked }
+	if out, err := runIn(t, setupEnv(f, sb), "setup", "--yes"); err != nil {
+		t.Fatalf("setup --yes: %v\n%s", err, out)
+	}
+	if !released {
+		t.Error("the selftest started with setup still holding the footprint lock")
+	}
+}
+
 // What got created before a failure still reaches the manifest, so
 // uninstall can remove it.
 func TestSetupSavesTheManifestEvenWhenAStepFails(t *testing.T) {
@@ -231,5 +246,97 @@ func TestSetupKernelFlagNeedsAFile(t *testing.T) {
 	}
 	if _, err := runIn(t, setupEnv(f, passingSelftest()), "setup", "--yes", "--kernel", "/nonexistent/vmlinux"); err == nil {
 		t.Error("a missing --kernel passed")
+	}
+}
+
+// The guest build runs cc-launch, which takes the footprint lock itself, so a
+// step must be able to hand the lock back for the length of that work.
+func TestFootprintLockGivesWayToAStep(t *testing.T) {
+	held := 0
+	take := func(context.Context) (func(), error) {
+		held++
+		return func() { held-- }, nil
+	}
+	l, err := newFootprintLock(context.Background(), take)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if held != 1 {
+		t.Fatalf("held = %d after taking the lock, want 1", held)
+	}
+	err = l.Without(context.Background(), func() error {
+		if held != 0 {
+			t.Errorf("held = %d inside the step, want the lock released", held)
+		}
+		return nil
+	})
+	if err != nil || held != 1 {
+		t.Errorf("after the step: held = %d, err = %v; want the lock back", held, err)
+	}
+	l.Release()
+	if held != 0 {
+		t.Errorf("held = %d after Release, want 0", held)
+	}
+	l.Release() // a second release does nothing
+	if held != 0 {
+		t.Errorf("held = %d after a second Release", held)
+	}
+}
+
+func TestFootprintLockReportsAFailedRetake(t *testing.T) {
+	n := 0
+	take := func(context.Context) (func(), error) {
+		n++
+		if n > 1 {
+			return nil, errors.New("another codecheck-sandbox command holds the lock")
+		}
+		return func() {}, nil
+	}
+	l, _ := newFootprintLock(context.Background(), take)
+	err := l.Without(context.Background(), func() error { return nil })
+	if err == nil {
+		t.Fatal("a lock that could not come back went unreported")
+	}
+	l.Release()
+}
+
+// A host without a manifest gives setup a nil one to start from, and gives
+// uninstall its footprint-scan fallback; neither may see an error.
+func TestLoadManifestIfAnyTreatsAMissingFileAsNone(t *testing.T) {
+	m, err := loadManifestIfAny(system.NewMemFS(), step.ManifestPath)
+	if err != nil || m != nil {
+		t.Errorf("a missing manifest gave %v, %v; want nil, nil", m, err)
+	}
+	fsys := system.NewMemFS()
+	_ = fsys.MkdirAll("/var/lib/codecheck-sandbox", 0o755)
+	_ = fsys.WriteFile(step.ManifestPath, []byte("{not json"), 0o644)
+	if _, err := loadManifestIfAny(fsys, step.ManifestPath); err == nil {
+		t.Error("a corrupt manifest passed as if none existed")
+	}
+}
+
+// The manifest sits in the state folder and goes last, after every step has
+// tried to remove that folder, so removing the manifest must remove the
+// folder too once nothing else stays in it.
+func TestRemoveManifestAlsoRemovesAnEmptyStateFolder(t *testing.T) {
+	r := &system.FakeRunner{}
+	r.On("rm").Return(system.Result{})
+	r.On("rmdir").Return(system.Result{})
+	if err := removeManifest(context.Background(), r); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, c := range r.Calls() {
+		if !c.Root {
+			t.Errorf("%s ran without root", c.Name)
+		}
+		got = append(got, c.Name+" "+strings.Join(c.Args, " "))
+	}
+	want := []string{
+		"rm -f -- /var/lib/codecheck-sandbox/manifest.json",
+		"rmdir --ignore-fail-on-non-empty -- /var/lib/codecheck-sandbox",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("commands = %q, want %q", got, want)
 	}
 }

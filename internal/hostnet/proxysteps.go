@@ -228,8 +228,8 @@ func (d Deps) apiKey() step.Step {
 		check: func(context.Context) (step.Status, error) {
 			// The stored key stays unreadable here, so a key the wizard
 			// supplies always gets written: re-running setup with a new key
-			// replaces the old one.
-			if d.APIKey != nil {
+			// replaces the old one, once.
+			if d.APIKey != nil && !d.keyWritten.Load() {
 				if key, err := d.APIKey(); err == nil && key != "" {
 					return fail("a new API key to store")
 				}
@@ -267,6 +267,7 @@ func (d Deps) apiKey() step.Step {
 			if !existed {
 				d.record(step.Item{ID: idAPIKey, Kind: step.KindFile, Path: p, State: step.Created})
 			}
+			d.keyWritten.Store(true)
 			d.markProxyChanged()
 			return nil
 		},

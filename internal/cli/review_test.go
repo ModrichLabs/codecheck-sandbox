@@ -22,8 +22,9 @@ type fakeSandbox struct {
 	err       error
 	// targetGit notes, for each review, whether the target held a git
 	// repository while the run went on.
-	targetGit []bool
-	order     []string // login, review or selftest, stop
+	targetGit  []bool
+	order      []string // login, review or selftest, stop
+	onSelftest func()   // runs as a selftest starts; nil does nothing
 }
 
 func (f *fakeSandbox) Login(context.Context) (func(), error) {
@@ -43,6 +44,9 @@ func (f *fakeSandbox) Review(ctx context.Context, o review.Options, status func(
 
 func (f *fakeSandbox) Selftest(ctx context.Context, ports []int, status func(review.Status), console io.Writer) (review.RunResult, error) {
 	f.selftests = append(f.selftests, ports)
+	if f.onSelftest != nil {
+		f.onSelftest()
+	}
 	return f.result, f.err
 }
 

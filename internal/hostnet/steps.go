@@ -40,6 +40,9 @@ type Deps struct {
 	// loaded at start (its binary, CA or key), so the service must restart.
 	// Steps creates it, so all the steps of one run share it.
 	proxyChanged *atomic.Bool
+	// keyWritten notes that this run already stored the supplied key, so
+	// the check after Apply does not ask for it again.
+	keyWritten *atomic.Bool
 }
 
 // selinuxEnforcing reports whether SELinux enforces on this host.
@@ -83,6 +86,7 @@ func Steps(d Deps) ([]step.Step, error) {
 		return nil, err
 	}
 	d.proxyChanged = &atomic.Bool{}
+	d.keyWritten = &atomic.Bool{}
 	// The engine runs Apply again after a login handover, so the same item
 	// can come twice; the manifest keeps each once.
 	if rec := d.Record; rec != nil {
@@ -166,6 +170,23 @@ func (d Deps) exists(p string) bool { _, err := d.FS.Stat(p); return err == nil 
 func (d Deps) matches(p string, want []byte) bool {
 	got, err := d.FS.ReadFile(p)
 	return err == nil && bytes.Equal(got, want)
+}
+
+// rootRead returns the contents of a file the user cannot reach, such as one
+// under /etc/sudoers.d (mode 0750); found stays false only when the file has
+// gone. Any other failure to read, or a command that did not run, gives an error.
+func (d Deps) rootRead(ctx context.Context, p string) (data []byte, found bool, err error) {
+	res, err := d.Runner.Run(ctx, root("cat", "--", p))
+	if err != nil {
+		return nil, false, err
+	}
+	if res.Code != 0 {
+		if bytes.Contains(res.Stderr, []byte("No such file or directory")) {
+			return nil, false, nil
+		}
+		return nil, false, fmt.Errorf("reading %s: %s", p, strings.TrimSpace(string(res.Stderr)))
+	}
+	return res.Stdout, true, nil
 }
 
 func (d Deps) rendered(p string) step.PlannedFile {

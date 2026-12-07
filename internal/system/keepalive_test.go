@@ -120,6 +120,30 @@ func TestKeepAliveDoasChecksWithTrue(t *testing.T) {
 	}
 }
 
+func TestLoginFreshAsksWithoutPrompting(t *testing.T) {
+	sudo := Tool{Kind: ToolSudo, Path: "/usr/bin/sudo"}
+	f := &FakeRunner{}
+	f.On(sudo.Path, "-n", "-v").Return(Result{})
+	if !LoginFresh(context.Background(), f, sudo) {
+		t.Error("a login that needs no password counted as stale")
+	}
+	f = &FakeRunner{}
+	f.On(sudo.Path, "-n", "-v").Return(Result{Code: 1, Stderr: []byte("sudo: a password is required")})
+	if LoginFresh(context.Background(), f, sudo) {
+		t.Error("a login that needs a password counted as fresh")
+	}
+	doas := Tool{Kind: ToolDoas, Path: "/usr/bin/doas"}
+	f = &FakeRunner{}
+	f.On(doas.Path, "-n", "true").Return(Result{})
+	if !LoginFresh(context.Background(), f, doas) {
+		t.Error("doas with a persisted login counted as stale")
+	}
+	// run0 asks polkit every time and keeps no login; any call would panic.
+	if LoginFresh(context.Background(), &FakeRunner{}, Tool{Kind: ToolRun0, Path: "/usr/bin/run0"}) {
+		t.Error("run0 counted as fresh")
+	}
+}
+
 func TestKeepAliveRun0DoesNothing(t *testing.T) {
 	f := &FakeRunner{} // any call would panic
 	ctx, cancel := context.WithCancel(context.Background())

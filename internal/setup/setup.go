@@ -4,7 +4,7 @@
 package setup
 
 import (
-	"path/filepath"
+	"context"
 	"time"
 
 	"github.com/ModrichLabs/codecheck-sandbox/internal/distro"
@@ -54,6 +54,9 @@ type Deps struct {
 	// Record hears every item a step creates, for the manifest.
 	Record func(step.Item)
 	Now    func() time.Time
+	// WithoutLock runs fn with the footprint lock handed back, for the guest
+	// build that starts cc-launch; a nil hook just calls fn.
+	WithoutLock func(ctx context.Context, fn func() error) error
 }
 
 // Steps returns every setup step in order.
@@ -77,12 +80,13 @@ func Steps(d Deps) ([]step.Step, error) {
 		Cache: d.Cache, GuestInit: d.GuestInit, CACert: cfg.CACertPath, Paths: paths, Now: d.Now,
 		CodeCheckCommit: d.CodeCheckCommit,
 	}
-	release := fetch.FirecrackerRelease{Downloader: d.Downloader, Pin: pins.Firecracker, WorkDir: filepath.Join(d.Cache, "firecracker")}
+	release := fetch.FirecrackerRelease{Downloader: d.Downloader, Pin: pins.Firecracker, WorkDir: d.Cache}
 	steps = append(steps, guest.Steps(guest.Deps{
 		Paths: paths, Root: d.Root, Cache: d.Cache, GuestInit: d.GuestInit, CACert: cfg.CACertPath,
 		Record: d.Record, FirecrackerPin: pins.Firecracker,
 		FetchFirecracker: release.Fetch,
 		Build:            builder.Build,
+		WithoutLock:      d.WithoutLock,
 		CodeCheckCommit:  d.CodeCheckCommit,
 	})...)
 	return steps, nil

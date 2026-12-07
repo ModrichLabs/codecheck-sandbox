@@ -2,7 +2,7 @@
 
 ## Where we are (resume here)
 
-_Updated 2026-12-05._
+_Updated 2026-12-07._
 
 - **Done:** M0 (spikes S1–S5 and the gate; all spec amendments approved) and M1
   (scaffold, command tree, licence, community files, documentation skeleton).
@@ -34,9 +34,8 @@ _Updated 2026-12-05._
   reports went out under `DO_NOT_TRACK`; `listeningPorts` missed `*%iface` and
   IPv4-mapped addresses; and some comments broke E-Prime. Untested until M15: a
   real interactive setup, review and uninstall, and doas or run0 hosts.
-- **In review:** M14, docs, PR #18 on `feat/docs`, rebased onto `main` after #17
-  merged. Done: the `environment_profile` event, the review, probe, setup-phase
-  and `launch_refused` events (with cc-launch's per-check exit codes 9-12), the
+- **Merged 2026-12-07:** M14, docs, PR #18 from `feat/docs`. Done: the
+  `environment_profile` event, the review, probe, setup-phase and `launch_refused` events (with cc-launch's per-check exit codes 9-12), the
   weekly pins workflow, every `docs/usage/` page, `docs/architecture.md` (plus a
   fix: uninstall now removes the proxy's deny log), the README, the changelog
   and the private deployment plan note. `/code-review medium` (over
@@ -48,7 +47,30 @@ _Updated 2026-12-05._
   token). Rejected 2: "a `bundle` command sends `environment_profile`" (no such
   command; `doctor --bundle` sends one event, as documented), and making
   `systemctl clean` failures non-fatal on uninstall (a half-removed unit already
-  fails `disable --now`, and a log left behind should stay an error). Next: M15.
+  fails `disable --now`, and a log left behind should stay an error).
+- **In progress:** M15 on `feat/integration`, rebased onto `main` after #18
+  merged. Written:
+  the integration test, and a fix for unattended setup without a terminal.
+  The first real runs (2026-12-07) found six bugs the fakes hid, each fixed
+  test-first: the API-key check failed after its own write (`keyWritten`); the
+  sudoers check read `/etc/sudoers.d` (mode 0750) as the user (now `cat` as
+  root, which `doctor` also needs a login for: unchecked); the Firecracker
+  download used a work folder that did not exist and shared a name with the
+  binary; setup and rebuild held the footprint lock while `cc-launch build`
+  took it (the image step now hands it back through `WithoutLock`); a missing
+  manifest raised `ErrNoManifest`, which setup and uninstall did not treat as
+  none; and setup held the lock through its own selftest (now released first).
+  Uninstall then left three folders behind: the runs folder, the folder above
+  `bin` and the state folder (all fixed).
+  The integration test passed on a clean host on 2026-12-07 (setup, doctor,
+  selftest 46/46, canary US$1.13, manifest-driven uninstall).
+  `/code-review medium` found 8 issues: 3 fixed (the test's cleanup after a
+  failed setup, the sudoers read treating any failure as "missing", a misplaced
+  comment), 5 rejected (the lock placement, `keyWritten`, `plainLogin`, a
+  changelog entry for unreleased features, and `rmdir` on the runs folder, which
+  never recurses). `doctor` without a cached login: unchecked.
+  **Waiting on the maintainer:** the manual handover checklist, and the pilot
+  (budget US$25).
 - **M12 notes:** `/code-review medium` found 10 issues; 9 fixed test-first (a
   short terminal crashed on the 15-step host phase; a network failure in the key
   check stuck; Ctrl+C did nothing on the consent screen; the keep-alive outlived
@@ -1638,6 +1660,17 @@ Breakdown (2026-11-21; nothing installed Firecracker and the jailer yet, and
 
   Run:
   `CODECHECK_API_KEY=… go test -tags integration ./integration/ -timeout 90m`.
+
+  - _Progress (2026-12-05):_ Written in `integration/integration_test.go`; not
+    yet run. It builds the three binaries, isolates settings and logs in
+    throwaway XDG folders, runs each command with `--plain --no-telemetry`,
+    uninstalls if a step fails after setup, and checks through `sudo -n` that
+    every footprint path, the `fcjail` user and the nftables table have gone.
+    Run it after `sudo -v` in the same terminal. **Found while writing it:**
+    `setup --yes` refused at the first root step whenever stdout wasn't a
+    terminal, even with passwordless sudo or a cached login, so unattended mode
+    never worked from a script; the plain login now checks with the tool's
+    no-prompt flag first (`system.LoginFresh`, fixed test-first).
 
 - [ ] Manual sudo-handover checklist (`docs/manual-tests.md`), worked through
       and ticked.

@@ -135,12 +135,17 @@ func (d Deps) sudoers() step.Step {
 	}
 	return hostStep{
 		id: idSudoers, title: "sudo rule for cc-launch",
-		check: func(context.Context) (step.Status, error) {
+		check: func(ctx context.Context) (step.Status, error) {
 			f, err := file()
 			if err != nil {
 				return step.Status{}, err
 			}
-			if !d.matches(sudoersPath, f.Content) {
+			// /etc/sudoers.d stays closed to the user, so read as root.
+			got, found, err := d.rootRead(ctx, sudoersPath)
+			if err != nil {
+				return step.Status{}, err
+			}
+			if !found || !bytes.Equal(got, f.Content) {
 				return fail(sudoersPath + " missing or changed")
 			}
 			return pass(sudoersPath + " in place")
@@ -157,7 +162,10 @@ func (d Deps) sudoers() step.Step {
 			if err != nil {
 				return err
 			}
-			existed := d.exists(sudoersPath)
+			_, existed, err := d.rootRead(ctx, sudoersPath)
+			if err != nil {
+				return err
+			}
 			draft := f
 			draft.Path = sudoersDraft
 			if err := d.writeFile(ctx, draft); err != nil {
