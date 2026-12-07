@@ -173,14 +173,20 @@ func (d Deps) matches(p string, want []byte) bool {
 }
 
 // rootRead returns the contents of a file the user cannot reach, such as one
-// under /etc/sudoers.d (mode 0750); found stays false when cat fails, which
-// for root means the file has gone. An error means the command did not run.
+// under /etc/sudoers.d (mode 0750); found stays false only when the file has
+// gone. Any other failure to read, or a command that did not run, gives an error.
 func (d Deps) rootRead(ctx context.Context, p string) (data []byte, found bool, err error) {
 	res, err := d.Runner.Run(ctx, root("cat", "--", p))
 	if err != nil {
 		return nil, false, err
 	}
-	return res.Stdout, res.Code == 0, nil
+	if res.Code != 0 {
+		if bytes.Contains(res.Stderr, []byte("No such file or directory")) {
+			return nil, false, nil
+		}
+		return nil, false, fmt.Errorf("reading %s: %s", p, strings.TrimSpace(string(res.Stderr)))
+	}
+	return res.Stdout, true, nil
 }
 
 func (d Deps) rendered(p string) step.PlannedFile {

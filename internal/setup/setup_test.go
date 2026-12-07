@@ -28,7 +28,8 @@ func (r *recorder) Run(_ context.Context, c system.Cmd) (system.Result, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.calls = append(r.calls, c)
-	return system.Result{Code: 1}, nil
+	// A bare host holds nothing: every command fails, and a read says why.
+	return system.Result{Code: 1, Stderr: []byte("No such file or directory")}, nil
 }
 
 type nopLauncher struct{}

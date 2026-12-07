@@ -392,7 +392,6 @@ func runEngine(ctx context.Context, env Env, opts *Options, host *SetupHost, ste
 		Steps: setup.Info(steps), Run: run})
 }
 
-// saveManifest adds the items this run created to the installed manifest.
 // removeManifest deletes the manifest, then the state folder it sat in when
 // nothing else stays there: the manifest goes after every step, so the step
 // that owns the folder always found it non-empty.
@@ -421,6 +420,7 @@ func loadManifestIfAny(fsys system.FS, path string) (*step.Manifest, error) {
 	return m, err
 }
 
+// saveManifest adds the items this run created to the installed manifest.
 func saveManifest(ctx context.Context, host *SetupHost, created []step.Item) error {
 	m, err := host.LoadManifest()
 	if err != nil {

@@ -76,8 +76,8 @@ func TestLockStep(t *testing.T) {
 
 func TestSudoersStep(t *testing.T) {
 	r := newRig()
-	r.run.On("cat").Return(ok(1)) // the check finds no drop-in
-	r.run.On("cat").Return(ok(1)) // Apply finds none to replace
+	r.run.On("cat").Return(noSuchFile) // the check finds no drop-in
+	r.run.On("cat").Return(noSuchFile) // Apply finds none to replace
 	s := r.step(t, "host-sudoers")
 	if check(t, s).OK {
 		t.Fatal("passed without the drop-in")
@@ -114,6 +114,18 @@ func TestSudoersStep(t *testing.T) {
 
 // /etc/sudoers.d holds mode 0750 on most hosts, so the user cannot see inside
 // it: the step must read the drop-in as root.
+var noSuchFile = system.Result{Code: 1, Stderr: []byte("cat: /etc/sudoers.d/codecheck-sandbox: No such file or directory\n")}
+
+// Only a missing file counts as absent: any other failure to read must stop
+// the step, or an existing rule could pass as one this run created.
+func TestSudoersStepStopsOnAReadFailure(t *testing.T) {
+	r := newRig()
+	r.run.On("cat").Return(system.Result{Code: 1, Stderr: []byte("cat: /etc/sudoers.d/codecheck-sandbox: Input/output error\n")})
+	if _, err := r.step(t, "host-sudoers").Check(context.Background()); err == nil {
+		t.Error("an unreadable drop-in passed as if missing")
+	}
+}
+
 func TestSudoersStepReadsTheDropInAsRoot(t *testing.T) {
 	plan, _ := newRig().step(t, "host-sudoers").Plan(context.Background())
 	want := plan.Files[0].Content
@@ -134,7 +146,7 @@ func TestSudoersStepReadsTheDropInAsRoot(t *testing.T) {
 	}
 
 	r = newRig()
-	r.run.On("cat").Return(ok(1))
+	r.run.On("cat").Return(noSuchFile)
 	if check(t, r.step(t, "host-sudoers")).OK {
 		t.Error("a missing drop-in passed")
 	}
@@ -146,7 +158,7 @@ func TestSudoersStepRecordsOnlyADropInItCreated(t *testing.T) {
 		if existing {
 			r.run.On("cat").Return(system.Result{Stdout: []byte("old\n")})
 		} else {
-			r.run.On("cat").Return(ok(1))
+			r.run.On("cat").Return(noSuchFile)
 		}
 		r.run.On("install").Return(ok(0))
 		r.run.On("dd").Return(ok(0))
@@ -161,7 +173,7 @@ func TestSudoersStepRecordsOnlyADropInItCreated(t *testing.T) {
 
 func TestSudoersStepDropsADraftVisudoRejects(t *testing.T) {
 	r := newRig()
-	r.run.On("cat").Return(ok(1))
+	r.run.On("cat").Return(noSuchFile)
 	r.run.On("install").Return(ok(0))
 	r.run.On("dd").Return(ok(0))
 	r.run.On("visudo").Return(system.Result{Code: 1, Stderr: []byte("parse error")})

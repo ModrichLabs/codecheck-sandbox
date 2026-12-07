@@ -95,14 +95,14 @@ func TestSetupToUninstall(t *testing.T) {
 
 	installed := false
 	t.Cleanup(func() {
-		if installed { // a step failed between setup and uninstall
+		if installed { // a step failed between the start of setup and uninstall
 			t.Log("uninstalling what setup left")
 			run(0, 10*time.Minute, "uninstall", "--yes")
 		}
 	})
 
+	installed = true // a setup that fails halfway still leaves a partial install
 	run(0, 45*time.Minute, "setup", "--yes", "--reports-dir", reports)
-	installed = true
 	run(0, 5*time.Minute, "doctor")
 	run(0, 15*time.Minute, "selftest")
 	run(0, 30*time.Minute, "canary")
