@@ -20,5 +20,6 @@ func Footprint(p launch.Paths) []step.Item {
 		file(idImage, p.RootDisk),
 		file(idImage, p.ImagesSum),
 		file(idImage, StampPath(p)),
+		{ID: idImage, Kind: step.KindDir, Path: p.RunsDir, State: step.Created},
 	}
 }

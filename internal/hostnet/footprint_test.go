@@ -95,3 +95,16 @@ func TestFootprintMatchesWhatTheStepsUndo(t *testing.T) {
 		}
 	}
 }
+
+// install -D makes the folder above bin, so the footprint scan must remove it
+// too, or /usr/local/lib/codecheck-sandbox stays behind empty.
+func TestFootprintCoversTheFolderAboveBin(t *testing.T) {
+	cfg := DefaultConfig()
+	want := filepath.Dir(filepath.Dir(cfg.ProxyBinary))
+	for _, it := range Footprint(cfg) {
+		if it.Kind == step.KindDir && it.Path == want {
+			return
+		}
+	}
+	t.Errorf("the footprint misses %s", want)
+}

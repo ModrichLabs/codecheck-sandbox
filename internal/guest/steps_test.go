@@ -280,3 +280,20 @@ func TestImageStepBuildsWithTheFootprintLockReleased(t *testing.T) {
 		t.Error("the build ran with the footprint lock still held")
 	}
 }
+
+// cc-launch makes the runs folder while it builds; a manifest that leaves it
+// out would leave /var/lib/codecheck-sandbox behind after uninstall.
+func TestImageStepRecordsTheRunsFolderABuildMade(t *testing.T) {
+	r := newStepRig(t)
+	r.d.Build = func(context.Context) (Stamp, error) {
+		os.MkdirAll(r.d.Paths.RunsDir, 0o755)
+		return Stamp{}, nil
+	}
+	_ = r.step(t, "guest-image").Apply(context.Background())
+	for _, it := range r.records {
+		if it.Kind == step.KindDir && it.Path == r.d.Paths.RunsDir {
+			return
+		}
+	}
+	t.Errorf("records = %+v, want the runs folder", r.records)
+}

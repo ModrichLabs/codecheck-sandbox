@@ -185,6 +185,7 @@ func (d Deps) image() step.Step {
 			for _, f := range files {
 				existed[f] = exists(f)
 			}
+			runsExisted := exists(d.Paths.RunsDir)
 			build := func() error { _, err := d.Build(ctx); return err }
 			var err error
 			if d.WithoutLock != nil {
@@ -198,6 +199,10 @@ func (d Deps) image() step.Step {
 				if !existed[f] && exists(f) {
 					d.record(step.Item{ID: idImage, Kind: step.KindFile, Path: f, State: step.Created})
 				}
+			}
+			// cc-launch makes the runs folder while it builds.
+			if !runsExisted && exists(d.Paths.RunsDir) {
+				d.record(step.Item{ID: idImage, Kind: step.KindDir, Path: d.Paths.RunsDir, State: step.Created})
 			}
 			return err
 		},
