@@ -51,7 +51,18 @@ _Updated 2026-12-07._
 - **In progress:** M15 on `feat/integration`, rebased onto `main` after #18
   merged. Written:
   the integration test, and a fix for unattended setup without a terminal.
-  **Waiting on the maintainer:** running the integration test (root, the API
+  The first real runs (2026-12-07) found six bugs the fakes hid, each fixed
+  test-first: the API-key check failed after its own write (`keyWritten`); the
+  sudoers check read `/etc/sudoers.d` (mode 0750) as the user (now `cat` as
+  root, which `doctor` also needs a login for: unchecked); the Firecracker
+  download used a work folder that did not exist and shared a name with the
+  binary; setup and rebuild held the footprint lock while `cc-launch build`
+  took it (the image step now hands it back through `WithoutLock`); a missing
+  manifest raised `ErrNoManifest`, which setup and uninstall did not treat as
+  none; and setup held the lock through its own selftest (now released first).
+  Untested so far: a full run to the end, and the manifest path on a clean host
+  (the host holds items from the aborted runs, so a rerun records none as
+  created; reset it first). **Waiting on the maintainer:** running the integration test (root, the API
   key, about US$1-5), the manual handover checklist, and the pilot (budget
   US$25).
 - **M12 notes:** `/code-review medium` found 10 issues; 9 fixed test-first (a
