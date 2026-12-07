@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"os/user"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -158,15 +159,9 @@ func newSetupHost(env Env, _ Options) (*SetupHost, error) {
 			}
 			return func() { l.Unlock() }, nil
 		},
-		Handover: tui.NewHandover(tool, system.ExecRunner{}),
-		Elevate:  plainLogin(env, tool, system.ExecRunner{}),
-		RemoveManifest: func(ctx context.Context) error {
-			res, err := priv.Run(ctx, system.Cmd{Name: "rm", Args: []string{"-f", "--", step.ManifestPath}, Root: true})
-			if err == nil && res.Code != 0 {
-				err = fmt.Errorf("removing the manifest: %s", strings.TrimSpace(string(res.Stderr)))
-			}
-			return err
-		},
+		Handover:       tui.NewHandover(tool, system.ExecRunner{}),
+		Elevate:        plainLogin(env, tool, system.ExecRunner{}),
+		RemoveManifest: func(ctx context.Context) error { return removeManifest(ctx, priv) },
 		Exists: func(p string) bool {
 			_, err := os.Lstat(p)
 			return err == nil || errors.Is(err, fs.ErrPermission)
@@ -398,6 +393,24 @@ func runEngine(ctx context.Context, env Env, opts *Options, host *SetupHost, ste
 }
 
 // saveManifest adds the items this run created to the installed manifest.
+// removeManifest deletes the manifest, then the state folder it sat in when
+// nothing else stays there: the manifest goes after every step, so the step
+// that owns the folder always found it non-empty.
+func removeManifest(ctx context.Context, r system.Runner) error {
+	res, err := r.Run(ctx, system.Cmd{Name: "rm", Args: []string{"-f", "--", step.ManifestPath}, Root: true})
+	if err != nil {
+		return err
+	}
+	if res.Code != 0 {
+		return fmt.Errorf("removing the manifest: %s", strings.TrimSpace(string(res.Stderr)))
+	}
+	res, err = r.Run(ctx, system.Cmd{Name: "rmdir", Args: []string{"--ignore-fail-on-non-empty", "--", path.Dir(step.ManifestPath)}, Root: true})
+	if err == nil && res.Code != 0 {
+		err = fmt.Errorf("removing the state folder: %s", strings.TrimSpace(string(res.Stderr)))
+	}
+	return err
+}
+
 // loadManifestIfAny reads the manifest, and returns nil when none exists:
 // the first install has none yet, and uninstall then scans the footprint.
 func loadManifestIfAny(fsys system.FS, path string) (*step.Manifest, error) {

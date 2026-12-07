@@ -314,3 +314,29 @@ func TestLoadManifestIfAnyTreatsAMissingFileAsNone(t *testing.T) {
 		t.Error("a corrupt manifest passed as if none existed")
 	}
 }
+
+// The manifest sits in the state folder and goes last, after every step has
+// tried to remove that folder, so removing the manifest must remove the
+// folder too once nothing else stays in it.
+func TestRemoveManifestAlsoRemovesAnEmptyStateFolder(t *testing.T) {
+	r := &system.FakeRunner{}
+	r.On("rm").Return(system.Result{})
+	r.On("rmdir").Return(system.Result{})
+	if err := removeManifest(context.Background(), r); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, c := range r.Calls() {
+		if !c.Root {
+			t.Errorf("%s ran without root", c.Name)
+		}
+		got = append(got, c.Name+" "+strings.Join(c.Args, " "))
+	}
+	want := []string{
+		"rm -f -- /var/lib/codecheck-sandbox/manifest.json",
+		"rmdir --ignore-fail-on-non-empty -- /var/lib/codecheck-sandbox",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("commands = %q, want %q", got, want)
+	}
+}
