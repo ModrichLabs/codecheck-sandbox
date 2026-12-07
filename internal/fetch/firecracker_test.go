@@ -40,6 +40,18 @@ func goodPin(body []byte) pins.FirecrackerPin {
 		FirecrackerSHA256: sum(fcBinary), JailerSHA256: sum(jailerBinary)}
 }
 
+func TestFirecrackerReleaseCreatesItsWorkFolder(t *testing.T) {
+	body := fcTarball(t)
+	srv := tlsServer(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(body) })
+	dir := t.TempDir()
+	pin := goodPin(body)
+	pin.URL = srv.URL + "/firecracker-v1.18.0-x86_64.tgz"
+	r := FirecrackerRelease{Downloader: Downloader{Client: srv.Client()}, Pin: pin, WorkDir: filepath.Join(dir, "work")}
+	if err := r.Fetch(context.Background(), filepath.Join(dir, "firecracker"), filepath.Join(dir, "jailer")); err != nil {
+		t.Fatalf("Fetch with a work folder that does not exist yet: %v", err)
+	}
+}
+
 func TestFirecrackerReleaseGood(t *testing.T) {
 	body := fcTarball(t)
 	dir, err := fetchFirecracker(t, body, goodPin(body))

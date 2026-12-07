@@ -4,7 +4,6 @@
 package setup
 
 import (
-	"path/filepath"
 	"time"
 
 	"github.com/ModrichLabs/codecheck-sandbox/internal/distro"
@@ -77,7 +76,7 @@ func Steps(d Deps) ([]step.Step, error) {
 		Cache: d.Cache, GuestInit: d.GuestInit, CACert: cfg.CACertPath, Paths: paths, Now: d.Now,
 		CodeCheckCommit: d.CodeCheckCommit,
 	}
-	release := fetch.FirecrackerRelease{Downloader: d.Downloader, Pin: pins.Firecracker, WorkDir: filepath.Join(d.Cache, "firecracker")}
+	release := fetch.FirecrackerRelease{Downloader: d.Downloader, Pin: pins.Firecracker, WorkDir: d.Cache}
 	steps = append(steps, guest.Steps(guest.Deps{
 		Paths: paths, Root: d.Root, Cache: d.Cache, GuestInit: d.GuestInit, CACert: cfg.CACertPath,
 		Record: d.Record, FirecrackerPin: pins.Firecracker,
