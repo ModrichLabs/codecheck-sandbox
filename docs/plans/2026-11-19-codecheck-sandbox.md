@@ -60,11 +60,17 @@ _Updated 2026-12-07._
   took it (the image step now hands it back through `WithoutLock`); a missing
   manifest raised `ErrNoManifest`, which setup and uninstall did not treat as
   none; and setup held the lock through its own selftest (now released first).
-  Untested so far: a full run to the end, and the manifest path on a clean host
-  (the host holds items from the aborted runs, so a rerun records none as
-  created; reset it first). **Waiting on the maintainer:** running the integration test (root, the API
-  key, about US$1-5), the manual handover checklist, and the pilot (budget
-  US$25).
+  Uninstall then left three folders behind: the runs folder, the folder above
+  `bin` and the state folder (all fixed).
+  The integration test passed on a clean host on 2026-12-07 (setup, doctor,
+  selftest 46/46, canary US$1.13, manifest-driven uninstall).
+  `/code-review medium` found 8 issues: 3 fixed (the test's cleanup after a
+  failed setup, the sudoers read treating any failure as "missing", a misplaced
+  comment), 5 rejected (the lock placement, `keyWritten`, `plainLogin`, a
+  changelog entry for unreleased features, and `rmdir` on the runs folder, which
+  never recurses). `doctor` without a cached login: unchecked.
+  **Waiting on the maintainer:** the manual handover checklist, and the pilot
+  (budget US$25).
 - **M12 notes:** `/code-review medium` found 10 issues; 9 fixed test-first (a
   short terminal crashed on the 15-step host phase; a network failure in the key
   check stuck; Ctrl+C did nothing on the consent screen; the keep-alive outlived
