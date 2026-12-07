@@ -76,6 +76,25 @@ func TestAnalyseBudgetStop(t *testing.T) {
 	}
 }
 
+// A session that paused before starting any sub-agent still ends with a
+// "success" result, but no review took place: it must not read as ok.
+func TestAnalyseNoSubAgentsIsIncomplete(t *testing.T) {
+	dir := resultDir(t, map[string]string{
+		"stream.jsonl": strings.Join([]string{initLine, readLine, resultLine("success", false, 0.14, "I've paused the review before it started.")}, "\n") + "\n",
+		"exit-code":    "0\n",
+	})
+	s, report, err := Analyse(dir, guestinit.ModeReview)
+	if err != nil {
+		t.Fatalf("Analyse: %v", err)
+	}
+	if s.Outcome != OutcomeIncomplete || !hasWarning(s, "sub-agent") {
+		t.Errorf("summary = %+v, want incomplete with a sub-agent warning", s)
+	}
+	if !strings.Contains(report, "paused the review") {
+		t.Errorf("report = %q, want Claude's own words kept", report)
+	}
+}
+
 func TestAnalyseRefusal(t *testing.T) {
 	dir := resultDir(t, map[string]string{
 		"stream.jsonl": resultLine("success", false, 0.1, "I can't help with reviewing this code.") + "\n",
@@ -127,7 +146,7 @@ func TestAnalyseSkipsAnOversizedLine(t *testing.T) {
 
 func TestAnalyseProxyDenials(t *testing.T) {
 	dir := resultDir(t, map[string]string{
-		"stream.jsonl": resultLine("success", false, 0.5, "ok") + "\n",
+		"stream.jsonl": subAgentLine + "\n" + resultLine("success", false, 0.5, "ok") + "\n",
 		"exit-code":    "0\n",
 		"proxy-denials.jsonl": `{"time":"2026-11-21T10:00:00Z","reason":"denied-host","host":"github.com"}` + "\n" +
 			`{"time":"2026-11-21T10:00:01Z","reason":"denied-host","host":"github.com"}` + "\n" +

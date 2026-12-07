@@ -110,7 +110,7 @@ func TestReviewPassesTheFocusToTheGuest(t *testing.T) {
 func TestReview(t *testing.T) {
 	r := newPipeline(t)
 	r.launcher.results = map[string]string{
-		"stream.jsonl":        resultLine("success", false, 2.5, "# Findings\n\nNone.") + "\n",
+		"stream.jsonl":        subAgentLine + "\n" + resultLine("success", false, 2.5, "# Findings\n\nNone.") + "\n",
 		"stderr.log":          "",
 		"exit-code":           "0\n",
 		"proxy-denials.jsonl": "",
