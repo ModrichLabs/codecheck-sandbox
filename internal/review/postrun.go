@@ -183,7 +183,7 @@ func (s *Summary) analyseReview(stream []byte) string {
 		// Claude Code ended cleanly, yet the review never started: the skill
 		// hands each vulnerability class to a sub-agent.
 		s.Outcome = OutcomeIncomplete
-		s.warn("The review started no sub-agents, so it did not run; read report.md for why.")
+		s.warn("The review started no sub-agents, so the CodeCheck method did not run; read report.md for why.")
 	default:
 		s.Outcome = OutcomeOK
 	}
