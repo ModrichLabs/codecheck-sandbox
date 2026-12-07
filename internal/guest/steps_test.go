@@ -259,3 +259,24 @@ func TestStepsUndoRemovesOnlyRecordedFiles(t *testing.T) {
 		t.Errorf("undo ran %+v", c)
 	}
 }
+
+// cc-launch takes the footprint lock itself, so the build must run with the
+// lock that setup or rebuild holds handed back.
+func TestImageStepBuildsWithTheFootprintLockReleased(t *testing.T) {
+	r := newStepRig(t)
+	released, building := false, false
+	r.d.WithoutLock = func(_ context.Context, fn func() error) error {
+		released = true
+		err := fn()
+		released = false
+		return err
+	}
+	r.d.Build = func(context.Context) (Stamp, error) {
+		building = released
+		return Stamp{}, nil
+	}
+	_ = r.step(t, "guest-image").Apply(context.Background())
+	if !building {
+		t.Error("the build ran with the footprint lock still held")
+	}
+}

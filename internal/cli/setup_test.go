@@ -233,3 +233,54 @@ func TestSetupKernelFlagNeedsAFile(t *testing.T) {
 		t.Error("a missing --kernel passed")
 	}
 }
+
+// The guest build runs cc-launch, which takes the footprint lock itself, so a
+// step must be able to hand the lock back for the length of that work.
+func TestFootprintLockGivesWayToAStep(t *testing.T) {
+	held := 0
+	take := func(context.Context) (func(), error) {
+		held++
+		return func() { held-- }, nil
+	}
+	l, err := newFootprintLock(context.Background(), take)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if held != 1 {
+		t.Fatalf("held = %d after taking the lock, want 1", held)
+	}
+	err = l.Without(context.Background(), func() error {
+		if held != 0 {
+			t.Errorf("held = %d inside the step, want the lock released", held)
+		}
+		return nil
+	})
+	if err != nil || held != 1 {
+		t.Errorf("after the step: held = %d, err = %v; want the lock back", held, err)
+	}
+	l.Release()
+	if held != 0 {
+		t.Errorf("held = %d after Release, want 0", held)
+	}
+	l.Release() // a second release does nothing
+	if held != 0 {
+		t.Errorf("held = %d after a second Release", held)
+	}
+}
+
+func TestFootprintLockReportsAFailedRetake(t *testing.T) {
+	n := 0
+	take := func(context.Context) (func(), error) {
+		n++
+		if n > 1 {
+			return nil, errors.New("another codecheck-sandbox command holds the lock")
+		}
+		return func() {}, nil
+	}
+	l, _ := newFootprintLock(context.Background(), take)
+	err := l.Without(context.Background(), func() error { return nil })
+	if err == nil {
+		t.Fatal("a lock that could not come back went unreported")
+	}
+	l.Release()
+}

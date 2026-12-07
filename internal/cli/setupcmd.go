@@ -71,6 +71,43 @@ func recordProfile(ctx context.Context, host *SetupHost) {
 	}
 }
 
+// footprintLock holds the footprint lock for a whole run, and hands it back to
+// a step that starts cc-launch, which takes the same lock itself (flock
+// conflicts between separate opens, even from a parent and its child).
+type footprintLock struct {
+	take   func(context.Context) (func(), error)
+	unlock func()
+}
+
+func newFootprintLock(ctx context.Context, take func(context.Context) (func(), error)) (*footprintLock, error) {
+	unlock, err := take(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &footprintLock{take: take, unlock: unlock}, nil
+}
+
+// Without runs fn with the lock released, then takes it again; a lock that
+// cannot come back ends the run.
+func (l *footprintLock) Without(ctx context.Context, fn func() error) error {
+	l.Release()
+	err := fn()
+	unlock, lockErr := l.take(ctx)
+	if lockErr != nil {
+		return errors.Join(err, lockErr)
+	}
+	l.unlock = unlock
+	return err
+}
+
+// Release lets go of the lock; a second call does nothing.
+func (l *footprintLock) Release() {
+	if l.unlock != nil {
+		l.unlock()
+		l.unlock = nil
+	}
+}
+
 // lockWait bounds how long setup waits for a running review to finish.
 const lockWait = 5 * time.Second
 
@@ -270,6 +307,13 @@ func runSetup(cmd *cobra.Command, env Env, opts *Options, flags setupFlags) erro
 		return key, nil
 	}
 	d.KernelFile, d.CodeCheckCommit = flags.kernel, cfg.CodeCheckCommit
+	var lock *footprintLock
+	d.WithoutLock = func(ctx context.Context, fn func() error) error {
+		if lock == nil {
+			return fn()
+		}
+		return lock.Without(ctx, fn)
+	}
 	steps, err := host.Steps(d)
 	if err != nil {
 		return err
@@ -291,11 +335,11 @@ func runSetup(cmd *cobra.Command, env Env, opts *Options, flags setupFlags) erro
 		}()
 	}
 
-	unlock, err := host.Lock(ctx)
+	lock, err = newFootprintLock(ctx, host.Lock)
 	if err != nil {
 		return err
 	}
-	defer unlock()
+	defer lock.Release()
 
 	runOpts := step.Options{DryRun: opts.DryRun, AssumeYes: opts.Yes,
 		OnStepFinished: func(r step.StepResult) {
