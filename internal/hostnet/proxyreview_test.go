@@ -52,6 +52,22 @@ func TestAPIKeyStepRewritesASuppliedKey(t *testing.T) {
 	}
 }
 
+func TestAPIKeyStepPassesItsCheckOnceWritten(t *testing.T) {
+	r := newRig()
+	r.apiKey = "sk-ant-api03-REALKEYREALKEY"
+	r.run.On("install").Return(ok(0))
+	r.run.On("dd").Return(ok(0))
+	s := r.step(t, "host-api-key")
+	if check(t, s).OK {
+		t.Fatal("passed without the key file")
+	}
+	mustApply(t, s)
+	r.write(t, "/etc/codecheck-sandbox/api-key", "x", 0o600) // what the root write left behind
+	if st := check(t, s); !st.OK {
+		t.Errorf("the check still fails after the key got written, so the engine reports failure: %s", st.Detail)
+	}
+}
+
 func TestProxyCAStepChecksTheKeyMatches(t *testing.T) {
 	certPEM, keyPEM, _ := proxy.NewCA(time.Now())
 	_, otherKey, _ := proxy.NewCA(time.Now())

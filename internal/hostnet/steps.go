@@ -40,6 +40,9 @@ type Deps struct {
 	// loaded at start (its binary, CA or key), so the service must restart.
 	// Steps creates it, so all the steps of one run share it.
 	proxyChanged *atomic.Bool
+	// keyWritten notes that this run already stored the supplied key, so
+	// the check after Apply does not ask for it again.
+	keyWritten *atomic.Bool
 }
 
 // selinuxEnforcing reports whether SELinux enforces on this host.
@@ -83,6 +86,7 @@ func Steps(d Deps) ([]step.Step, error) {
 		return nil, err
 	}
 	d.proxyChanged = &atomic.Bool{}
+	d.keyWritten = &atomic.Bool{}
 	// The engine runs Apply again after a login handover, so the same item
 	// can come twice; the manifest keeps each once.
 	if rec := d.Record; rec != nil {
